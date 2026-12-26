@@ -57,7 +57,7 @@ namespace Autumn
             if (fest != null && fest != today)
             {
                 today = fest;
-                string msg = fest == "diwali" ? "Happy Diwali. The desktop lit its lamps." : fest == "newyear" ? "Happy New Year!" : fest == "halloween" ? "Bats at dusk. Happy Halloween." : "Merry Christmas.";
+                string msg = Loc.T(fest == "diwali" ? "Happy Diwali. The desktop lit its lamps." : fest == "newyear" ? "Happy New Year!" : fest == "halloween" ? "Bats at dusk. Happy Halloween." : "Merry Christmas.");
                 w.Journal.Log(DateTime.Now, msg);
                 w.Journal.Discover(w, "festival");
             }

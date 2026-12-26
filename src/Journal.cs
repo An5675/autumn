@@ -76,10 +76,10 @@ namespace Autumn
             if (s == null) return;
             DateTime now = DateTime.Now;
             Found[id] = now;
-            Log(now, s.Text);
+            Log(now, Loc.T(s.Text));
             Dirty = true;
             if (w != null && w.Sound != null) w.Sound.Play("chime", 0.7f, 0);
-            if (Announce != null) Announce("Secret found: " + s.Name, s.Text + "  (" + Found.Count + " of " + Secrets.Length + ")");
+            if (Announce != null) Announce(Loc.F("Secret found: {0}", Loc.T(s.Name)), Loc.F("{0}  ({1} of {2})", Loc.T(s.Text), Found.Count, Secrets.Length));
         }
 
         public void Say(string title, string body) { if (Announce != null) Announce(title, body); }

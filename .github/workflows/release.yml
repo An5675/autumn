@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Autumn.exe (csc from Windows)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          powershell -ExecutionPolicy Bypass -File build.ps1 -Out "$PWD\dist\Autumn.exe"
+          Copy-Item autumn_gpu.dll dist\autumn_gpu.dll
+          Copy-Item README.md dist\README.md
+          if (Test-Path LICENSE) { Copy-Item LICENSE dist\LICENSE }
+
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path dist\* -DestinationPath Autumn-windows-x64.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Autumn-windows-x64
+          path: Autumn-windows-x64.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" `
+            Autumn-windows-x64.zip dist\Autumn.exe dist\autumn_gpu.dll `
+            --title "Autumn ${{ github.ref_name }}" --generate-notes

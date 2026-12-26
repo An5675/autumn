@@ -205,14 +205,14 @@ namespace Autumn
             get
             {
                 float p = MoonPhase;
-                if (p < 0.03 || p > 0.97) return "New moon";
-                if (p < 0.22) return "Waxing crescent";
-                if (p < 0.28) return "First quarter";
-                if (p < 0.47) return "Waxing gibbous";
-                if (p < 0.53) return "Full moon";
-                if (p < 0.72) return "Waning gibbous";
-                if (p < 0.78) return "Last quarter";
-                return "Waning crescent";
+                if (p < 0.03 || p > 0.97) return Loc.T("New moon");
+                if (p < 0.22) return Loc.T("Waxing crescent");
+                if (p < 0.28) return Loc.T("First quarter");
+                if (p < 0.47) return Loc.T("Waxing gibbous");
+                if (p < 0.53) return Loc.T("Full moon");
+                if (p < 0.72) return Loc.T("Waning gibbous");
+                if (p < 0.78) return Loc.T("Last quarter");
+                return Loc.T("Waning crescent");
             }
         }
 

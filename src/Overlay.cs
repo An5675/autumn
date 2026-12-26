@@ -27,6 +27,7 @@ namespace Autumn
     {
         public Rectangle Area { get; private set; }
         IntPtr memDC, hBmp, oldBmp, bits;
+        IntPtr gpu;
         Bitmap canvas;
         Surface surface;
         List<Rectangle> prev = new List<Rectangle>(), cur = new List<Rectangle>();
@@ -47,7 +48,9 @@ namespace Autumn
             get
             {
                 var cp = base.CreateParams;
-                cp.ExStyle |= (int)(Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST);
+                long ex = Native.WS_EX_LAYERED | Native.WS_EX_TRANSPARENT | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | Native.WS_EX_TOPMOST;
+                if (Gpu.Available) ex |= Native.WS_EX_NOREDIRECTIONBITMAP;
+                cp.ExStyle |= (int)ex;
                 return cp;
             }
         }
@@ -72,6 +75,21 @@ namespace Autumn
             oldBmp = Native.SelectObject(memDC, hBmp);
             canvas = new Bitmap(Area.Width, Area.Height, Area.Width * 4, PixelFormat.Format32bppPArgb, bits);
             surface = new Surface { Bits = bits, W = Area.Width, H = Area.Height, Stride = Area.Width * 4 };
+            if (Gpu.Available)
+            {
+                gpu = Gpu.Create(Handle, Area.Width, Area.Height);
+                if (gpu != IntPtr.Zero)
+                {
+                    // Finestra layered: WS_EX_LAYERED serve al click-through cross-process, l'alpha la
+                    // mette il contenuto DirectComposition (premultiplied); questo attributo e' richiesto
+                    // perche' una finestra layered senza attributi non viene composta affatto.
+                    Native.SetLayeredWindowAttributes(Handle, 0, 255, Native.LWA_ALPHA);
+                    var all = new Rectangle(0, 0, Area.Width, Area.Height);
+                    Gpu.Upload(gpu, all, bits, Area.Width * 4);
+                    Gpu.Present(gpu);
+                    return;
+                }
+            }
             Present(new Rectangle(0, 0, Area.Width, Area.Height));
         }
 
@@ -95,7 +113,18 @@ namespace Autumn
             foreach (var r in prev) MarkDirty(r);
             foreach (var r in cur) MarkDirty(r);
             BuildClusters(8);
-            foreach (var d in clusters) { Present(d); Stats.DirtyPx += (long)d.Width * d.Height; }
+            if (gpu != IntPtr.Zero)
+            {
+                // Stessi pixel, stessa DIB: cambia solo chi compone (GPU invece di DWM in software).
+                bool any = false;
+                foreach (var d in clusters)
+                {
+                    Stats.DirtyPx += (long)d.Width * d.Height;
+                    if (Gpu.Upload(gpu, d, bits, Area.Width * 4)) any = true;
+                }
+                if (any) Gpu.Present(gpu);
+            }
+            else foreach (var d in clusters) { Present(d); Stats.DirtyPx += (long)d.Width * d.Height; }
             long t3 = Stats.Now();
             Stats.Clear += t1 - t0; Stats.Paint += t2 - t1; Stats.Present += t3 - t2;
             blank = cur.Count == 0;
@@ -207,6 +236,7 @@ namespace Autumn
 
         protected override void Dispose(bool disposing)
         {
+            if (gpu != IntPtr.Zero) { Gpu.Destroy(gpu); gpu = IntPtr.Zero; }
             surface = null;
             if (canvas != null) { canvas.Dispose(); canvas = null; }
             if (memDC != IntPtr.Zero) { Native.SelectObject(memDC, oldBmp); Native.DeleteDC(memDC); memDC = IntPtr.Zero; }

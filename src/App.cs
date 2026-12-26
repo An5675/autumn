@@ -34,7 +34,7 @@ namespace Autumn
         bool paused, stopping, locked, restored;
         public int SoundLevel = 1;             // 0 off, 1 quiet, 2 full
         ToolStripMenuItem titleItem, pauseItem, densityItem, endItem;
-        ToolStripMenuItem[] seasonItems, weatherItems, timeItems, soundItems;
+        ToolStripMenuItem[] seasonItems, weatherItems, timeItems, soundItems, langItems;
 
         public App(IntPtr foreground, string id)
         {
@@ -53,7 +53,7 @@ namespace Autumn
             world.Journal.Load();
             LoadSettings();
             world.Journal.Announce += (title, body) => ui.BeginInvoke((Action)delegate { if (tray != null) tray.ShowBalloonTip(8000, title, body, ToolTipIcon.None); });
-            if (world.Journal.Stat("runs") == 0) world.Journal.Log(DateTime.Now, "Autumn arrived on this desktop.");
+            if (world.Journal.Stat("runs") == 0) world.Journal.Log(DateTime.Now, Loc.T("Autumn arrived on this desktop."));
             world.Journal.Count("runs", 1);
 
             tray = new NotifyIcon();
@@ -64,8 +64,8 @@ namespace Autumn
             tray.DoubleClick += delegate { OpenAlmanac(); };
             tray.Visible = true;
             tray.ShowBalloonTip(9000, Greeting(), world.Journal.Stat("runs") <= 1
-                ? "Drag a window. Give one a shake. Sweep your mouse through a pile.\nDouble-click the leaf down here for the Almanac."
-                : "Your desktop kept its leaves while you were gone. Double-click the leaf for the Almanac.", ToolTipIcon.None);
+                ? Loc.T("Drag a window. Give one a shake. Sweep your mouse through a pile.\nDouble-click the leaf down here for the Almanac.")
+                : Loc.T("Your desktop kept its leaves while you were gone. Double-click the leaf for the Almanac."), ToolTipIcon.None);
 
             gustEv = new EventWaitHandle(false, EventResetMode.AutoReset, id + ".gust");
             stopEv = new EventWaitHandle(false, EventResetMode.AutoReset, id + ".stop");
@@ -88,8 +88,9 @@ namespace Autumn
             world.Sky.Update(0);
             var sky = world.Sky;
             int h = DateTime.Now.Hour;
-            string hello = h < 5 ? "Still up?" : h < 12 ? "Good morning." : h < 17 ? "Good afternoon." : h < 22 ? "Good evening." : "Good night.";
-            return hello + " " + sky.Season + ", " + string.Format(CultureInfo.InvariantCulture, "{0:0}°C", sky.Temperature) + " on your desktop";
+            string hello = h < 5 ? Loc.T("Still up?") : h < 12 ? Loc.T("Good morning.") : h < 17 ? Loc.T("Good afternoon.") : h < 22 ? Loc.T("Good evening.") : Loc.T("Good night.");
+            string temp = string.Format(CultureInfo.InvariantCulture, "{0:0}°C", sky.Temperature);
+            return hello + " " + Loc.F("{0}, {1} on your desktop", Loc.SeasonName(sky.Season), temp);
         }
 
         static float PrimaryScale()
@@ -128,13 +129,13 @@ namespace Autumn
             titleItem = new ToolStripMenuItem("Autumn") { Enabled = false };
             titleItem.Font = new Font(titleItem.Font, FontStyle.Bold);
             menu.Items.Add(titleItem);
-            var alm = new ToolStripMenuItem("Almanac…", null, delegate { OpenAlmanac(); });
+            var alm = new ToolStripMenuItem(Loc.T("Almanac…"), null, delegate { OpenAlmanac(); });
             alm.Font = new Font(alm.Font, FontStyle.Regular);
             menu.Items.Add(alm);
             menu.Items.Add(new ToolStripSeparator());
 
-            var seasons = new ToolStripMenuItem("Season");
-            string[] sn = { "Follow the calendar", "Spring", "Summer", "Autumn", "Winter" };
+            var seasons = new ToolStripMenuItem(Loc.T("Season"));
+            string[] sn = { Loc.T("Follow the calendar"), Loc.T("Spring"), Loc.T("Summer"), Loc.T("Autumn"), Loc.T("Winter") };
             seasonItems = new ToolStripMenuItem[sn.Length];
             for (int i = 0; i < sn.Length; i++)
             {
@@ -145,8 +146,8 @@ namespace Autumn
             }
             menu.Items.Add(seasons);
 
-            var weather = new ToolStripMenuItem("Weather");
-            string[] wn = { "Let it be", "Clear", "Breezy", "Rain", "Thunderstorm", "Snow", "Blizzard" };
+            var weather = new ToolStripMenuItem(Loc.T("Weather"));
+            string[] wn = { Loc.T("Let it be"), Loc.T("Clear"), Loc.T("Breezy"), Loc.T("Rain"), Loc.T("Thunderstorm"), Loc.T("Snow"), Loc.T("Blizzard") };
             weatherItems = new ToolStripMenuItem[wn.Length];
             for (int i = 0; i < wn.Length; i++)
             {
@@ -157,8 +158,8 @@ namespace Autumn
             }
             menu.Items.Add(weather);
 
-            var time = new ToolStripMenuItem("Time of day");
-            string[] tn = { "Real time", "Dawn", "Noon", "Dusk", "Midnight" };
+            var time = new ToolStripMenuItem(Loc.T("Time of day"));
+            string[] tn = { Loc.T("Real time"), Loc.T("Dawn"), Loc.T("Noon"), Loc.T("Dusk"), Loc.T("Midnight") };
             timeItems = new ToolStripMenuItem[tn.Length];
             for (int i = 0; i < tn.Length; i++)
             {
@@ -170,22 +171,31 @@ namespace Autumn
             menu.Items.Add(time);
             menu.Items.Add(new ToolStripSeparator());
 
-            menu.Items.Add("Summon a gust", null, delegate { world.StartGust(380); });
-            densityItem = new ToolStripMenuItem("More leaves", null, delegate
+            menu.Items.Add(Loc.T("Summon a gust"), null, delegate { world.StartGust(380); });
+            densityItem = new ToolStripMenuItem(Loc.T("More leaves"), null, delegate
             {
                 world.Density = world.Density < 1.4f ? 1.9f : 1f;
                 SaveSettings();
             });
             menu.Items.Add(densityItem);
-            var sound = new ToolStripMenuItem("Sound");
-            string[] so = { "Off", "Quiet", "Full" };
+            var sound = new ToolStripMenuItem(Loc.T("Sound"));
+            string[] so = { Loc.T("Off"), Loc.T("Quiet"), Loc.T("Full") };
             soundItems = new ToolStripMenuItem[3];
             for (int i = 0; i < 3; i++) { int k = i; soundItems[i] = new ToolStripMenuItem(so[i], null, delegate { SoundLevel = k; SaveSettings(); }); sound.DropDownItems.Add(soundItems[i]); }
             menu.Items.Add(sound);
-            pauseItem = new ToolStripMenuItem("Pause", null, delegate { paused = !paused; });
+            pauseItem = new ToolStripMenuItem(Loc.T("Pause"), null, delegate { paused = !paused; });
             menu.Items.Add(pauseItem);
+            var language = new ToolStripMenuItem(Loc.T("Language"));
+            langItems = new ToolStripMenuItem[Loc.Codes.Length];
+            for (int i = 0; i < Loc.Codes.Length; i++)
+            {
+                string code = Loc.Codes[i];
+                langItems[i] = new ToolStripMenuItem(Loc.Names[i], null, delegate { SetLanguage(code); });
+                language.DropDownItems.Add(langItems[i]);
+            }
+            menu.Items.Add(language);
             menu.Items.Add(new ToolStripSeparator());
-            endItem = new ToolStripMenuItem("Let autumn end", null, delegate { BeginEnd(); });
+            endItem = new ToolStripMenuItem(Loc.EndSeason(world.Sky.Season), null, delegate { BeginEnd(); });
             menu.Items.Add(endItem);
             menu.Opening += delegate { RefreshMenu(); };
             return menu;
@@ -195,15 +205,17 @@ namespace Autumn
         {
             var sky = world.Sky;
             string part = sky.IsNight ? "night" : sky.SunElev < 6 ? (sky.Hour < 12 ? "dawn" : "dusk") : sky.Hour < 12 ? "morning" : sky.Hour < 17 ? "afternoon" : "evening";
-            titleItem.Text = sky.Season + " · " + Weather.Describe(world.Weather.Kind) + " · " + part;
+            titleItem.Text = Loc.SeasonName(sky.Season) + " · " + Weather.Describe(world.Weather.Kind) + " · " + Loc.T(part);
             for (int i = 0; i < seasonItems.Length; i++) seasonItems[i].Checked = sky.SeasonOverride == i - 1;
             for (int i = 0; i < weatherItems.Length; i++) weatherItems[i].Checked = world.Weather.Override == i - 1;
             int t = sky.HourOverride < 0 ? 0 : timePreset;
             for (int i = 0; i < timeItems.Length; i++) timeItems[i].Checked = t == i;
             for (int i = 0; i < 3; i++) soundItems[i].Checked = SoundLevel == i;
-            densityItem.Text = world.Density > 1.4f ? "Fewer leaves" : "More leaves";
+            if (langItems != null)
+                for (int i = 0; i < langItems.Length; i++) langItems[i].Checked = Loc.Codes[i] == Loc.Language;
+            densityItem.Text = world.Density > 1.4f ? Loc.T("Fewer leaves") : Loc.T("More leaves");
             pauseItem.Checked = paused;
-            endItem.Text = "Let " + sky.Season.ToString().ToLower() + " end";
+            endItem.Text = Loc.EndSeason(sky.Season);
         }
 
         int timePreset;
@@ -255,6 +267,7 @@ namespace Autumn
         {
             var x = world.Journal.Extra;
             string v;
+            if (x.TryGetValue("language", out v) && Loc.IsValid(v)) Loc.Language = v;
             if (x.TryGetValue("sound", out v)) int.TryParse(v, out SoundLevel);
             if (x.TryGetValue("density", out v)) { float d; if (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) world.Density = d; }
             if (x.TryGetValue("season", out v)) { int s; if (int.TryParse(v, out s)) world.Sky.SeasonOverride = s; }
@@ -263,10 +276,25 @@ namespace Autumn
         void SaveSettings()
         {
             var x = world.Journal.Extra;
+            x["language"] = Loc.Language;
             x["sound"] = SoundLevel.ToString();
             x["density"] = world.Density.ToString(CultureInfo.InvariantCulture);
             x["season"] = world.Sky.SeasonOverride.ToString();
             world.Journal.Dirty = true;
+        }
+
+        void SetLanguage(string lang)
+        {
+            if (!Loc.IsValid(lang) || Loc.Language == lang) return;
+            Loc.Language = lang;
+            SaveSettings();
+            tray.ContextMenuStrip = BuildMenu();
+            RefreshMenu();
+            if (almanac != null && !almanac.IsDisposed)
+            {
+                almanac.Text = Loc.T("Almanac");
+                almanac.Invalidate();
+            }
         }
 
         // Keep the scene as it was before the farewell gust blows it away.

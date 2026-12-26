@@ -22,7 +22,7 @@ namespace Autumn
         public Almanac(World w, Action windYear)
         {
             world = w; this.windYear = windYear;
-            Text = "Almanac";
+            Text = Loc.T("Almanac");
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -116,10 +116,11 @@ namespace Autumn
             var ink = Color.FromArgb(255, 58, 40, 26);
             var faded = Color.FromArgb(255, 150, 125, 98);
             var red = Color.FromArgb(255, 150, 46, 30);
-            using (var title = new Font("Georgia", 30, FontStyle.Italic, GraphicsUnit.Pixel))
-            using (var h2 = new Font("Georgia", 15, FontStyle.Bold, GraphicsUnit.Pixel))
-            using (var body = new Font("Georgia", 13f, FontStyle.Regular, GraphicsUnit.Pixel))
-            using (var small = new Font("Georgia", 11.5f, FontStyle.Italic, GraphicsUnit.Pixel))
+            string family = Loc.FontFamily;
+            using (var title = new Font(family, 30, FontStyle.Italic, GraphicsUnit.Pixel))
+            using (var h2 = new Font(family, 15, FontStyle.Bold, GraphicsUnit.Pixel))
+            using (var body = new Font(family, 13f, FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var small = new Font(family, 11.5f, FontStyle.Italic, GraphicsUnit.Pixel))
             using (var inkB = new SolidBrush(ink))
             using (var fadedB = new SolidBrush(faded))
             using (var redB = new SolidBrush(red))
@@ -131,35 +132,35 @@ namespace Autumn
 
                 // ------------------------------------------------ left page
                 float y = 24;
-                CenterIn(g, "The Almanac", title, inkB, L, LW, y); y += 40;
-                CenterIn(g, "of this desktop, kept since " + j.FirstRun.ToString("d MMMM yyyy", CultureInfo.InvariantCulture), small, fadedB, L, LW, y); y += 24;
+                CenterIn(g, Loc.T("The Almanac"), title, inkB, L, LW, y); y += 40;
+                CenterIn(g, Loc.F("of this desktop, kept since {0}", Loc.DateSince(j.FirstRun)), small, fadedB, L, LW, y); y += 24;
                 Rule(g, rule, L, LW, y); y += 12;
 
-                g.DrawString("Today", h2, redB, L, y);
+                g.DrawString(Loc.T("Today"), h2, redB, L, y);
                 SeasonGlyph(g, sky.Season, L + LW - 26, y + 16);
                 y += 22;
-                g.DrawString(sky.Local.ToString("dddd, d MMMM", CultureInfo.InvariantCulture) + (sky.SeasonOverride >= 0 ? " (imagined)" : ""), body, inkB, L, y); y += 19;
+                g.DrawString(Loc.DateFull(sky.Local) + (sky.SeasonOverride >= 0 ? Loc.T(" (imagined)") : ""), body, inkB, L, y); y += 19;
                 string temp = string.Format(CultureInfo.InvariantCulture, "{0:0}°C", sky.Temperature);
-                g.DrawString(sky.Season + ", " + Weather.Describe(world.Weather.Kind).ToLower() + ", " + temp + " on the desktop", body, inkB, L, y); y += 19;
+                g.DrawString(Loc.TodayLine(sky.Season, world.Weather.Kind, temp), body, inkB, L, y); y += 19;
                 DateTime rise, set;
                 sky.SunTimes(DateTime.Now, out rise, out set);
-                string sun = rise == DateTime.MinValue ? "The sun keeps its own hours today." : "Sunrise " + rise.ToString("HH:mm") + ", sunset " + set.ToString("HH:mm") + ", near " + ShortPlace(sky.Place);
+                string sun = rise == DateTime.MinValue ? Loc.T("The sun keeps its own hours today.") : Loc.F("Sunrise {0}, sunset {1}, near {2}", rise.ToString("HH:mm"), set.ToString("HH:mm"), ShortPlace(sky.Place));
                 g.DrawString(sun, body, inkB, L, y); y += 19;
                 string shower; Meteors.Activity(DateTime.Now, out shower);
-                g.DrawString(shower != null ? "Tonight: the " + shower + " meteor shower." : NextShower(), body, inkB, L, y); y += 19;
-                g.DrawString(sky.MoonName + ", " + (int)(sky.MoonIllum * 100) + "% lit.", body, inkB, L, y);
-                g.DrawString("Full moon " + sky.NextPhase(0.5f).ToString("d MMM", CultureInfo.InvariantCulture) + ".", body, inkB, L, y + 19);
+                g.DrawString(shower != null ? Loc.F("Tonight: the {0} meteor shower.", Loc.T(shower)) : NextShower(), body, inkB, L, y); y += 19;
+                g.DrawString(Loc.F("{0}, {1}% lit.", sky.MoonName, (int)(sky.MoonIllum * 100)), body, inkB, L, y);
+                g.DrawString(Loc.F("Full moon {0}.", Loc.DateDayMonth(sky.NextPhase(0.5f))), body, inkB, L, y + 19);
                 Moon(g, L + LW - 30, y + 8, 22, sky.MoonPhase);
                 y += 46;
                 Rule(g, rule, L, LW, y); y += 12;
 
-                g.DrawString("Tallies", h2, redB, L, y); y += 22;
+                g.DrawString(Loc.T("Tallies"), h2, redB, L, y); y += 22;
                 string[][] rows = {
-                    new[] { "Leaves fallen", N(j.Stat("leaves")), "Leaves kicked", N(j.Stat("kicked")) },
-                    new[] { "Petals", N(j.Stat("petals")), "Snowflakes", N(j.Stat("snowflakes")) },
-                    new[] { "Birds visiting", N(j.Stat("birds")), "Butterflies", N(j.Stat("butterflies")) },
-                    new[] { "Shooting stars", N(j.Stat("meteors")), "Lightning", N(j.Stat("lightning")) },
-                    new[] { "Whirlwinds", N(j.Stat("whirlwinds")), "Hours of weather", (j.Stat("seconds") / 3600).ToString("0.0", CultureInfo.InvariantCulture) },
+                    new[] { Loc.T("Leaves fallen"), N(j.Stat("leaves")), Loc.T("Leaves kicked"), N(j.Stat("kicked")) },
+                    new[] { Loc.T("Petals"), N(j.Stat("petals")), Loc.T("Snowflakes"), N(j.Stat("snowflakes")) },
+                    new[] { Loc.T("Birds visiting"), N(j.Stat("birds")), Loc.T("Butterflies"), N(j.Stat("butterflies")) },
+                    new[] { Loc.T("Shooting stars"), N(j.Stat("meteors")), Loc.T("Lightning"), N(j.Stat("lightning")) },
+                    new[] { Loc.T("Whirlwinds"), N(j.Stat("whirlwinds")), Loc.T("Hours of weather"), (j.Stat("seconds") / 3600).ToString("0.0", CultureInfo.InvariantCulture) },
                 };
                 foreach (var r in rows)
                 {
@@ -169,21 +170,21 @@ namespace Autumn
                 }
                 y += 6; Rule(g, rule, L, LW, y); y += 12;
 
-                g.DrawString("Journal", h2, redB, L, y); y += 22;
+                g.DrawString(Loc.T("Journal"), h2, redB, L, y); y += 22;
                 int shown = 0;
                 for (int i = j.Entries.Count - 1; i >= 0 && shown < 6 && y < H - 30; i--, shown++)
                 {
                     var en = j.Entries[i];
-                    g.DrawString(en.Key.ToString("d MMM, HH:mm", CultureInfo.InvariantCulture), small, fadedB, L, y + 1);
+                    g.DrawString(Loc.DateJournal(en.Key), small, fadedB, L, y + 1);
                     g.DrawString(en.Value, body, inkB, new RectangleF(L + 100, y, LW - 100, 18));
                     y += 19;
                 }
-                if (j.Entries.Count == 0) g.DrawString("Nothing written yet.", small, fadedB, L, y);
+                if (j.Entries.Count == 0) g.DrawString(Loc.T("Nothing written yet."), small, fadedB, L, y);
 
                 // ------------------------------------------------ right page
                 y = 30;
-                g.DrawString("Secrets", h2, redB, R, y);
-                g.DrawString(j.Found.Count + " of " + Journal.Secrets.Length, small, fadedB, R + 70, y + 2);
+                g.DrawString(Loc.T("Secrets"), h2, redB, R, y);
+                g.DrawString(Loc.F("{0} of {1}", j.Found.Count, Journal.Secrets.Length), small, fadedB, R + 70, y + 2);
                 y += 28;
                 int col = 0; float rowY = y;
                 foreach (var sec in Journal.Secrets)
@@ -193,19 +194,19 @@ namespace Autumn
                     if (j.Found.TryGetValue(sec.Id, out when))
                     {
                         Seal(g, x + 7, rowY + 9);
-                        g.DrawString(sec.Name, body, inkB, x + 18, rowY);
-                        g.DrawString(when.ToString("d MMM yyyy", CultureInfo.InvariantCulture), small, fadedB, x + 18, rowY + 16);
+                        g.DrawString(Loc.T(sec.Name), body, inkB, x + 18, rowY);
+                        g.DrawString(Loc.DateSecretYear(when), small, fadedB, x + 18, rowY + 16);
                     }
                     else
                     {
                         g.DrawString("?", h2, fadedB, x + 2, rowY);
-                        g.DrawString(sec.Hint, small, fadedB, new RectangleF(x + 18, rowY + 1, 192, 34));
+                        g.DrawString(Loc.T(sec.Hint), small, fadedB, new RectangleF(x + 18, rowY + 1, 192, 34));
                     }
                     col++;
                     if (col == 2) { col = 0; rowY += 50; }
                 }
 
-                string yb = Unlocked ? "Wind the year  \u25B8" : "Find eight secrets to wind the year.";
+                string yb = Unlocked ? Loc.T("Wind the year  \u25B8") : Loc.T("Find eight secrets to wind the year.");
                 var sz = g.MeasureString(yb, h2);
                 float bx = R + (LW - sz.Width) / 2, by = H - 46;
                 yearButton = new RectangleF(bx - 10, by - 6, sz.Width + 20, sz.Height + 12);
@@ -233,7 +234,7 @@ namespace Autumn
 
         static string ShortPlace(string tz)
         {
-            if (tz.StartsWith("India")) return "central India";
+            if (tz.StartsWith("India")) return Loc.T("central India");
             return tz.Replace(" Standard Time", "").Replace(" (approx.)", "");
         }
 
@@ -250,6 +251,7 @@ namespace Autumn
                 double days = (d - now.Date).TotalDays;
                 if (days < bestDays) { bestDays = days; best = names[i]; }
             }
+            if (Loc.IsIt) return (int)bestDays <= 1 ? Loc.F("Next meteor shower: the {0}, in {1} day.", Loc.T(best)) : Loc.F("Next meteor shower: the {0}, in {1} days.", Loc.T(best), (int)bestDays);
             return "Next meteor shower: the " + best + ", in " + (int)bestDays + " days.";
         }
 

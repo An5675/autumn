@@ -103,12 +103,12 @@ namespace Autumn
         {
             switch (k)
             {
-                case WeatherKind.Clear: return "Clear";
-                case WeatherKind.Breezy: return "Breezy";
-                case WeatherKind.Rain: return "Rain";
-                case WeatherKind.Storm: return "Thunderstorm";
-                case WeatherKind.Snow: return "Snow";
-                default: return "Blizzard";
+                case WeatherKind.Clear: return Loc.T("Clear");
+                case WeatherKind.Breezy: return Loc.T("Breezy");
+                case WeatherKind.Rain: return Loc.T("Rain");
+                case WeatherKind.Storm: return Loc.T("Thunderstorm");
+                case WeatherKind.Snow: return Loc.T("Snow");
+                default: return Loc.T("Blizzard");
             }
         }
     }

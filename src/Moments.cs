@@ -52,10 +52,20 @@ namespace Autumn
                 Add(parts, w, "meteors", "{0} shooting stars went by unseen", "a shooting star went by unseen");
                 Add(parts, w, "geese", "geese flew over", "geese flew over");
                 if (parts.Count == 0) return;
-                string span = gone.TotalHours >= 1.5 ? ((int)Math.Round(gone.TotalHours)) + " hours" : ((int)gone.TotalMinutes) + " minutes";
-                string text = "In the last " + span + ": " + Join(parts) + ".";
-                w.Journal.Log(DateTime.Now, "While you were away, " + Join(parts) + ".");
-                w.Journal.Say("Welcome back", text);
+                bool hours = gone.TotalHours >= 1.5;
+                int spanN = hours ? (int)Math.Round(gone.TotalHours) : (int)gone.TotalMinutes;
+                string span = hours
+                    ? Loc.F(spanN == 1 ? "{0} hour" : "{0} hours", spanN)
+                    : Loc.F(spanN == 1 ? "{0} minute" : "{0} minutes", spanN);
+                string text;
+                if (Loc.IsIt)
+                {
+                    string head = hours ? (spanN == 1 ? "Nell'ultima " : "Nelle ultime ") : (spanN == 1 ? "Nell'ultimo " : "Negli ultimi ");
+                    text = head + span + ": " + Join(parts) + ".";
+                }
+                else text = Loc.F("In the last {0}: {1}.", span, Join(parts));
+                w.Journal.Log(DateTime.Now, Loc.F("While you were away, {0}.", Join(parts)));
+                w.Journal.Say(Loc.T("Welcome back"), text);
             }
         }
 
@@ -65,14 +75,14 @@ namespace Autumn
             long n = (long)(w.Journal.Stat(key) - before);
             if (n <= 0) return;
             if (n == 1 && one != null) parts.Add(one);
-            else if (key != "geese") parts.Add(string.Format(CultureInfo.InvariantCulture, many, n.ToString("N0", CultureInfo.InvariantCulture)));
-            else parts.Add(many);
+            else if (key != "geese") parts.Add(string.Format(CultureInfo.InvariantCulture, Loc.T(many), n.ToString("N0", CultureInfo.InvariantCulture)));
+            else parts.Add(Loc.T(many));
         }
 
         static string Join(List<string> p)
         {
             if (p.Count == 1) return p[0];
-            return string.Join(", ", p.GetRange(0, p.Count - 1).ToArray()) + " and " + p[p.Count - 1];
+            return string.Join(", ", p.GetRange(0, p.Count - 1).ToArray()) + Loc.T(" and ") + p[p.Count - 1];
         }
 
         // ---------------------------------------------------------------- the year's turning points
@@ -83,10 +93,10 @@ namespace Autumn
             var t = DateTime.Now;
             string mark = null;
             bool south = w.Sky.Southern;
-            if (t.Month == 3 && t.Day == 20) mark = south ? "The autumn equinox: day and night are equal today." : "The spring equinox: day and night are equal today.";
-            if (t.Month == 6 && t.Day == 21) mark = south ? "The winter solstice: the longest night of the year." : "The summer solstice: the longest day of the year.";
-            if (t.Month == 9 && t.Day == 22) mark = south ? "The spring equinox: day and night are equal today." : "The autumn equinox: day and night are equal today.";
-            if (t.Month == 12 && t.Day == 21) mark = south ? "The summer solstice: the longest day of the year." : "The winter solstice: the longest night of the year.";
+            if (t.Month == 3 && t.Day == 20) mark = Loc.T(south ? "The autumn equinox: day and night are equal today." : "The spring equinox: day and night are equal today.");
+            if (t.Month == 6 && t.Day == 21) mark = Loc.T(south ? "The winter solstice: the longest night of the year." : "The summer solstice: the longest day of the year.");
+            if (t.Month == 9 && t.Day == 22) mark = Loc.T(south ? "The spring equinox: day and night are equal today." : "The autumn equinox: day and night are equal today.");
+            if (t.Month == 12 && t.Day == 21) mark = Loc.T(south ? "The summer solstice: the longest day of the year." : "The winter solstice: the longest night of the year.");
             if (mark == null) return;
             string key = t.ToString("yyyy-MM-dd");
             string v;
@@ -94,7 +104,7 @@ namespace Autumn
             lastMark = key;
             w.Journal.Extra["mark"] = key;
             w.Journal.Log(t, mark);
-            w.Journal.Say("Today", mark);
+            w.Journal.Say(Loc.T("Today"), mark);
         }
 
         // ---------------------------------------------------------------- catching leaves

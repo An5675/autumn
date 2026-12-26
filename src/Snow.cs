@@ -110,7 +110,7 @@ namespace Autumn
                 {
                     seasonYearLogged = yr;
                     w.Journal.Extra["firstSnow"] = yr.ToString();
-                    w.Journal.Log(DateTime.Now, "First snow of the winter.");
+                    w.Journal.Log(DateTime.Now, Loc.T("First snow of the winter."));
                 }
             }
 

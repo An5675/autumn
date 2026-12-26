@@ -1,32 +1,51 @@
-# Autumn
+# Autumn (fork: GPU rendering + 7 languages)
 
 A whole year that lives on your Windows desktop. Leaves, petals, snow, and rain fall across the
 screen and settle on the top edges of your real windows and on the taskbar. The seasons, the time of
 day, and the weather follow your calendar and clock, and the desktop remembers everything between
 runs.
 
-It's one 270 KB program with no image or sound files and no dependencies, and it's completely
+It's one small program with no image or sound files and no dependencies, and it's completely
 offline. It never reads what's on your screen, only where your windows are.
 
-![Eight scenes from the year: spring petals, a summer night, geese in autumn, a winter snowman, the aurora, a summer thunderstorm, Diwali, and a rainbow](gallery.png)
+This is a fork of [pratikgpt/autumn](https://github.com/pratikgpt/autumn) (MIT). All credit for the
+original idea, artwork and simulation goes to its author.
 
-*Offscreen renders of the real code. The grey boxes stand in for windows.*
+## What this fork adds
+
+- **GPU rendering.** The frames are still painted by the original blitter, bit for bit, but they are
+  now presented by `autumn_gpu.dll` through Direct3D 11 + DirectComposition (`autumn_gpu.dll` ships
+  next to `Autumn.exe`). That moves the desktop composition off `dwm.exe` (software) onto the GPU:
+  CPU load drops from roughly 20% to a few percent. If the DLL or the GPU is unavailable, Autumn
+  falls back to the original presentation path automatically. Source: `present.cpp`
+  (`build_dll.bat` rebuilds it with MinGW-w64).
+- **Languages: English, Italiano, Español, Deutsch, 中文, 日本語, 한국어.** Pick one from
+  **Language** in the tray menu (the choice is saved in `almanac.txt`). The first run follows the
+  Windows display language. Menu, Almanac, secrets, journal notes and notifications are translated,
+  and dates use the chosen language's format. CJK languages use a system CJK font for the Almanac.
+- **Release automation.** A GitHub Actions workflow builds `Autumn.exe` on Windows and attaches it,
+  together with `autumn_gpu.dll`, to the release — no PowerShell needed to use it.
 
 ## Download and run
 
-**[Download Autumn.exe](https://github.com/pratikgpt/autumn/releases/latest/download/Autumn.exe)**
-from the [latest release](https://github.com/pratikgpt/autumn/releases/latest) and run it. You
-need Windows 10 or 11 and nothing else. The leaves start falling right away, and the menu is the
-maple leaf in the notification area.
+Download `Autumn-windows-x64.zip` from the [latest release](https://github.com/An5675/autumn/releases/latest),
+unpack it in a folder and run `Autumn.exe` (keep `autumn_gpu.dll` next to it). You need Windows 10 or
+11 and nothing else. The leaves start falling right away, and the menu is the maple leaf in the
+notification area.
 
 The exe isn't code-signed, so SmartScreen may say "Windows protected your PC". Click **More info**,
 then **Run anyway**.
 
-Or build it yourself with the C# compiler that ships inside Windows. In the repo folder, run:
+### Build from source
+
+With the C# compiler that ships inside Windows, in the repo folder run:
 
 ```
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
+
+This produces `Autumn.exe`. The GPU backend (`autumn_gpu.dll`) is already built and committed; to
+rebuild it from `present.cpp` run `build_dll.bat` (needs MinGW-w64 `g++` in the PATH).
 
 ## The year
 

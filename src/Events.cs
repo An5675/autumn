@@ -273,7 +273,7 @@ namespace Autumn
                 w.Sky.StopLapse();
                 w.Sky.HourOverride = lapseHourWas;
                 w.Journal.Discover(w, "year");
-                w.Journal.Log(DateTime.Now, "A whole year went by in a minute.");
+                w.Journal.Log(DateTime.Now, Loc.T("A whole year went by in a minute."));
             }
         }
 

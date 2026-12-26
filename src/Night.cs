@@ -155,7 +155,7 @@ namespace Autumn
                     w.Journal.Discover(w, "shootingstar");
                     if (shower != null && seenTonight >= 5)
                     {
-                        if (!w.Journal.Has("meteors")) w.Journal.Log(DateTime.Now, "Meteor shower: the " + shower + ".");
+                        if (!w.Journal.Has("meteors")) w.Journal.Log(DateTime.Now, Loc.F("Meteor shower: the {0}.", Loc.T(shower)));
                         w.Journal.Discover(w, "meteors");
                     }
                 }
