@@ -40,6 +40,7 @@ namespace Autumn
         readonly Dictionary<string, Pixels> cache = new Dictionary<string, Pixels>();
         int lastMonCount = -1;
         float spawnT;
+        float fade = 1f;          // 1 = normali, scende a 0 durante la chiusura
 
         public Clouds() { Layer = 1; }
 
@@ -61,7 +62,14 @@ namespace Autumn
             var mons = w.Monitors;
             if (mons.Count == 0) return;
             if (mons.Count != lastMonCount) { lastMonCount = mons.Count; clouds.Clear(); }
-            int want = Target(w) * mons.Count;
+            if (w.Stopping)
+            {
+                // chiusura: nessuna nuvola nuova, tutte sfumano fino a sparire del tutto
+                fade = Math.Max(0f, fade - dt / 2.5f);
+                foreach (var c in clouds) c.Leaving = true;
+            }
+            else fade = 1f;
+            int want = w.Stopping ? 0 : Target(w) * mons.Count;
             int active = 0, leaving = 0;
             foreach (var c in clouds) { if (c.Leaving) leaving++; else active++; }
             if (active > want)
@@ -71,7 +79,7 @@ namespace Autumn
                 foreach (var c in clouds) { if (excess <= 0) break; if (!c.Leaving) { c.Leaving = true; excess--; } }
             }
             spawnT -= dt;
-            if (active < want && spawnT <= 0)
+            if (!w.Stopping && active < want && spawnT <= 0)
             {
                 spawnT = w.Rand(1.2f, 2.6f);
                 int mi = 0, best = int.MaxValue;
@@ -161,11 +169,14 @@ namespace Autumn
             if (mons.Count == 0) return;
             var hidden = Scenery.Occluders(w, area);
             var k = w.Weather.Kind;
+            if (fade <= 0f) return;
             Light l;
             uint a;
             if (k == WeatherKind.Storm) { l = Light.From(0.42f, 0.44f, 0.50f); a = 170u; }
             else if (k == WeatherKind.Rain || k == WeatherKind.Blizzard || k == WeatherKind.Snow) { l = Light.From(0.70f, 0.72f, 0.76f); a = 150u; }
             else { l = w.Sky.Light; a = w.Sky.IsNight ? 70u : 100u; }
+            a = (uint)(a * fade);
+            if (a == 0) return;
             foreach (var c in clouds)
             {
                 if (c.Mon >= mons.Count) continue;
@@ -176,6 +187,8 @@ namespace Autumn
                 if (!r.IsEmpty) drawn.Add(r);
             }
         }
+
+        public override bool Quiet { get { return fade <= 0f; } }
     }
 
     // Una ghianda alla volta, in un punto casuale dello schermo: cade dall'alto, rimbalza, si ferma.

@@ -32,7 +32,8 @@ namespace Autumn
         double last, statT, stepMs, paintMs, topT;
         int statFrames;
         double fpsT; int fpsFrames; double stepAcc, renderAcc; int accFrames;
-        bool paused, stopping, locked;
+        volatile bool stopped, stopApplied;
+        bool stopping, locked;
         public int SoundLevel = 1;             // 0 off, 1 quiet, 2 full
         public bool Fps30;                     // limite 30 fps (pannello)
         // Valori live per il pannello di stato.
@@ -43,7 +44,7 @@ namespace Autumn
         ToolStripMenuItem startupItem;
         DiagPanel panel;
         public World W { get { return world; } }
-        public bool Paused { get { return paused; } }
+        public bool Paused { get { return stopped; } }
         public Audio A { get { return audio; } }
         public List<Overlay> Overlays { get { return overlays; } }
 
@@ -196,7 +197,7 @@ namespace Autumn
             soundItems = new ToolStripMenuItem[3];
             for (int i = 0; i < 3; i++) { int k = i; soundItems[i] = new ToolStripMenuItem(so[i], null, delegate { SoundLevel = k; SaveSettings(); }); sound.DropDownItems.Add(soundItems[i]); }
             menu.Items.Add(sound);
-            pauseItem = new ToolStripMenuItem(Loc.T("Pause"), null, delegate { paused = !paused; });
+            pauseItem = new ToolStripMenuItem(Loc.T("Stop"), null, delegate { ToggleStop(); });
             menu.Items.Add(pauseItem);
             startupItem = new ToolStripMenuItem(Loc.T("Start with Windows"), null, delegate
             {
@@ -233,7 +234,7 @@ namespace Autumn
             if (langItems != null)
                 for (int i = 0; i < langItems.Length; i++) langItems[i].Checked = Loc.Codes[i] == Loc.Language;
             densityItem.Text = world.Density > 1.4f ? Loc.T("Fewer leaves") : Loc.T("More leaves");
-            pauseItem.Checked = paused;
+            pauseItem.Text = stopped ? Loc.T("Start") : Loc.T("Stop");
             startupItem.Checked = AutostartOn();
             endItem.Text = Loc.EndSeason(sky.Season);
         }
@@ -370,6 +371,13 @@ namespace Autumn
             catch (Exception ex) { Log("autostart error: " + ex.Message); }
         }
 
+        void ToggleStop()
+        {
+            if (stopping) return;
+            stopped = !stopped;
+            if (stopped) SaveState();
+        }
+
         void SetLanguage(string lang)
         {
             if (!Loc.IsValid(lang) || Loc.Language == lang) return;
@@ -389,6 +397,7 @@ namespace Autumn
         {
             if (stopping) return;
             SaveState(true);
+            stopped = false;
             stopping = true;
         }
 
@@ -416,6 +425,15 @@ namespace Autumn
                 long t0 = clock.ElapsedTicks;
                 if (Native.DwmFlush() != 0) Thread.Sleep(16);
                 if ((clock.ElapsedTicks - t0) * 1000.0 / Stopwatch.Frequency < 3) Thread.Sleep(12);
+                if (stopped)
+                {
+                    int s0 = WaitHandle.WaitAny(handles, 200);
+                    if (s0 == 0) Post(delegate { world.StartGust(380); });
+                    else if (s0 == 1) Post(BeginEnd);
+                    else if (s0 == 2) Post(Dump);
+                    else if (s0 == 3) Post(ReadCommand);
+                    continue;
+                }
                 int sig = WaitHandle.WaitAny(handles, 0);
                 if (sig == 0) Post(delegate { world.StartGust(380); });
                 else if (sig == 1) Post(BeginEnd);
@@ -439,7 +457,23 @@ namespace Autumn
                 double now = clock.Elapsed.TotalSeconds;
                 float dt = (float)Math.Min(0.05, now - last);
                 last = now;
-                bool hide = paused || locked || FullscreenForeground();
+                if (stopped)
+                {
+                    if (!stopApplied)
+                    {
+                        stopApplied = true;
+                        audio.Idle = true;
+                        foreach (var o in overlays) { o.Frame(world, painter, true); o.HideOverlay(); }
+                    }
+                    return;
+                }
+                if (stopApplied)
+                {
+                    stopApplied = false;
+                    foreach (var o in overlays) o.ShowOverlay();
+                    last = clock.Elapsed.TotalSeconds;
+                }
+                bool hide = locked || FullscreenForeground();
                 audio.Master = SoundLevel == 0 ? 0 : SoundLevel == 1 ? 0.35f : 0.8f;
                 audio.Idle = hide || Native.IdleSeconds() > 90;
                 audio.CricketTemperature(world.Sky.Temperature);

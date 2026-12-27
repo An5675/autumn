@@ -93,6 +93,10 @@ namespace Autumn
             Present(new Rectangle(0, 0, Area.Width, Area.Height));
         }
 
+        public void HideOverlay() { if (Visible) Hide(); }
+
+        public void ShowOverlay() { if (!Visible) Show(); KeepOnTop(); }
+
         public void KeepOnTop()
         {
             Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);

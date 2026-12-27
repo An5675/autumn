@@ -230,7 +230,7 @@ namespace Autumn
                 Loc.SeasonName(w.Sky.Season), Weather.Describe(w.Weather.Kind), w.Sky.Temperature, w.Sky.SunElev, w.Sky.Hour));
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "vento {0:0.0}  raffica {1}  pioggia {2:0.00}  neve {3:0.00}  temporale {4:0.00}  idle {5:0}s",
                 w.Wind, w.GustActive ? "sì" : "no", w.Weather.Precip, w.Weather.Snowy(w.Sky) ? w.Weather.Precip : 0f, w.Weather.Storminess, w.Idle));
-            sb.AppendLine("pausa: " + (app.Paused ? "sì" : "no") + "  stile neve: " + w.SnowStyle + "  fps30: " + (app.Fps30 ? "sì" : "no")
+            sb.AppendLine("stop: " + (app.Paused ? "sì" : "no") + "  stile neve: " + w.SnowStyle + "  fps30: " + (app.Fps30 ? "sì" : "no")
                 + "  vento mouse " + Math.Sqrt((double)w.CurWindX * w.CurWindX + (double)w.CurWindY * w.CurWindY).ToString("0", CultureInfo.InvariantCulture));
             sb.AppendLine();
             sb.AppendLine("AUDIO  aperto: " + (a.IsOpen ? "sì" : "no") + "  aperture: " + a.Opens
