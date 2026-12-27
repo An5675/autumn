@@ -13,7 +13,7 @@ namespace Autumn
     {
         class Puddle
         {
-            public WinInfo Host; public float RelX, Width, Wet, DripT, RippleT;
+            public WinInfo Host; public float RelX, Width, Wet, DripT, RippleT, SpanX0, SpanX1;
         }
         class Drop { public float X, Y, Prev, Vy, Vx; }
         class Ripple { public float X, Y, R, Max, Life, Life0; }
@@ -74,6 +74,7 @@ namespace Autumn
                         if (taken) continue;
                         float width = w.Rand(55, 150) * S;
                         if (e.X1 - e.X0 < width + 12 * S) width = Math.Max(24 * S, e.X1 - e.X0 - 12 * S);
+                        if (width > e.X1 - e.X0) width = e.X1 - e.X0;
                         puddles.Add(new Puddle
                         {
                             Host = e.Host,
@@ -106,10 +107,11 @@ namespace Autumn
                     if (p.Wet <= 0.02f) { puddles.RemoveAt(i); continue; }
                     continue;
                 }
-                float nx0 = Math.Max(px, sx0 + 2 * S);
-                float nx1 = Math.Min(px + p.Width, sx1 - 2 * S);
+                float nx0 = Math.Max(px, sx0);
+                float nx1 = Math.Min(px + p.Width, sx1);
                 if (nx1 - nx0 < 14 * S) { puddles.RemoveAt(i); continue; }
                 if (nx0 != px || nx1 != px + p.Width) { p.RelX = nx0 - p.Host.Left; p.Width = nx1 - nx0; px = nx0; }
+                p.SpanX0 = sx0; p.SpanX1 = sx1;
                 // interazione col mouse: passandoci sopra si increspa, schizza e la pozza si disperde
                 p.RippleT -= dt;
                 if (w.HaveCursor && p.Wet > 0.12f)
@@ -117,24 +119,16 @@ namespace Autumn
                     float cx = px + p.Width * 0.5f;
                     float rx = Math.Max(8f, p.Width * 0.45f), ry = Math.Max(4f, 4f * S);
                     float dx = (w.CurX - cx) / rx, dy = (w.CurY - py) / ry;
-                    if (dx * dx + dy * dy < 1f && w.CurSpeed > 90 * S && p.RippleT <= 0)
+                    if (dx * dx + dy * dy < 1f && w.CurSpeed > 80 * S && p.RippleT <= 0)
                     {
-                        p.RippleT = 0.16f;
-                        AddRipple(w, w.CurX, py, 9 * S + Math.Min(16 * S, w.CurSpeed * 0.012f));
-                        int n = w.CurSpeed > 500 * S ? 3 : (w.CurSpeed > 220 * S ? 2 : 1);
-                        for (int k = 0; k < n; k++)
-                        {
-                            if (drops.Count > 60) break;
-                            drops.Add(new Drop
-                            {
-                                X = w.CurX + w.Rand(-6, 6) * S, Y = py - 0.5f * S, Prev = py - 0.5f * S,
-                                Vy = -w.Rand(45, 105) * S, Vx = w.Rand(-45, 45) * S
-                            });
-                        }
-                        // ogni passata disperde un po' d'acqua: dopo qualche gesto la pozza sparisce
-                        p.Wet = Math.Max(0f, p.Wet - 0.16f);
+                        p.RippleT = 0.11f;
+                        float rr = 12 * S + Math.Min(26 * S, w.CurSpeed * 0.02f);
+                        AddRipple(w, w.CurX, py, rr);
+                        if (w.CurSpeed > 350 * S) AddRipple(w, w.CurX, py, rr * 0.62f);
+                        // ogni passata disperde acqua: dopo poche gesta la pozza si assottiglia e sparisce
+                        p.Wet = Math.Max(0f, p.Wet - 0.24f);
                         if (p.Wet <= 0.02f) { puddles.RemoveAt(i); continue; }
-                        if (w.Sound != null && w.Chance(0.25f)) w.Sound.Play("plop", 0.05f, PanOf(w, w.CurX));
+                        if (w.Sound != null && w.Chance(0.4f)) w.Sound.Play("plop", 0.07f, PanOf(w, w.CurX));
                     }
                 }
                 // gocce che colano dal bordo
@@ -288,7 +282,16 @@ namespace Autumn
                 int hp = Math.Max(4, (int)Math.Round(7f * S + 2.5f * S * p.Wet));
                 var sp = PuddleSprite(wp - wp % 4, hp);
                 uint a = (uint)(Math.Max(0f, Math.Min(1f, 0.45f + 0.55f * p.Wet)) * 256f);
-                var r = Blit.DrawClippedSpan(s, sp, (int)Math.Round(x + (p.Width - sp.W) * 0.5f - area.Left), (int)Math.Round(y - sp.Cy - area.Top), a, w.Sky.Light, hidden);
+                // ritaglio orizzontale a filo del tratto visibile: l'acqua finisce esattamente al bordo
+                var cut = new List<Rectangle>();
+                if (p.SpanX1 > p.SpanX0)
+                {
+                    float lx0 = p.SpanX0 - area.Left, lx1 = p.SpanX1 - area.Left;
+                    if (lx0 > 0) cut.Add(Rectangle.FromLTRB(-1, -1, (int)Math.Ceiling(lx0), area.Height + 1));
+                    if (lx1 < area.Width) cut.Add(Rectangle.FromLTRB((int)Math.Floor(lx1), -1, area.Width + 1, area.Height + 1));
+                }
+                foreach (var hd in hidden) cut.Add(hd);
+                var r = Blit.DrawClippedSpan(s, sp, (int)Math.Round(x + (p.Width - sp.W) * 0.5f - area.Left), (int)Math.Round(y - sp.Cy - area.Top), a, w.Sky.Light, cut);
                 if (!r.IsEmpty) drawn.Add(r);
             }
             if (ripples.Count > 0)
