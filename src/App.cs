@@ -294,10 +294,11 @@ namespace Autumn
         {
             var x = world.Journal.Extra;
             string v;
+            x.Remove("taskbarLeaves"); x.Remove("taskbarSnow");   // non si ripristina piu' nulla a terra
             if (x.TryGetValue("language", out v) && Loc.IsValid(v)) Loc.Language = v;
             if (x.TryGetValue("sound", out v)) int.TryParse(v, out SoundLevel);
             if (x.TryGetValue("season", out v)) { int s; if (int.TryParse(v, out s)) world.Sky.SeasonOverride = s; }
-            world.Density = GetFloat(x, "density", 1f, 0.2f, 2.5f);
+            world.Density = GetFloat(x, "density", 1f, 0.2f, 3.5f);
             world.FallScale = GetFloat(x, "fall", 1f, 0.3f, 2f);
             world.WindScale = GetFloat(x, "wind", 1f, 0f, 2.5f);
             world.RainIntensity = GetFloat(x, "rainI", 1f, 0.2f, 2f);
@@ -361,19 +362,6 @@ namespace Autumn
             try
             {
                 SaveSettings();
-                var tb = scene ? Taskbar() : null;
-                var x = world.Journal.Extra;
-                if (tb != null)
-                {
-                    var sb = new StringBuilder();
-                    foreach (var l in world.Leaves)
-                        if (l.Resting && l.Host == tb && !l.Dying)
-                            sb.AppendFormat(CultureInfo.InvariantCulture, "{0}:{1}:{2:0.0}:{3}:{4:0.0}:{5};", (int)l.Look.Kind, l.Look.Tone, l.Look.Size / world.S, l.Seed, l.RelX / world.S, l.Golden ? 1 : 0);
-                    x["taskbarLeaves"] = sb.ToString();
-                    var snow = world.Get<Snow>();
-                    x["taskbarSnow"] = snow != null ? snow.Save(world) : "";
-                    x["savedAt"] = DateTime.Now.ToString("o", CultureInfo.InvariantCulture);
-                }
                 world.Journal.Save(world);
             }
             catch (Exception ex) { Log("save error: " + ex.Message); }
@@ -465,7 +453,7 @@ namespace Autumn
                 bool cur = Native.GetCursorPos(out p);
                 if (stopping && world.StepStopping(dt)) { Quit(); return; }
                 world.Step(dt, cur, p.X, p.Y);
-                if (!restored && world.Time > 0.2f) RestoreState();
+                restored = true;   // niente ripristino di foglie/neve da terra: si riparte da zero
                 double t1 = clock.Elapsed.TotalMilliseconds;
                 foreach (var o in overlays) o.Frame(world, painter, false);
                 double t2 = clock.Elapsed.TotalMilliseconds;

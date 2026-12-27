@@ -18,8 +18,9 @@ namespace Autumn
         readonly Button copyBtn;
         readonly ComboBox snowStyle;
         readonly CheckBox fps30;
-        int y = 12;
-        const int W = 780, Pad = 12;
+        readonly float k = 1f;                  // scala DPI (1 a 96 dpi, 2 a 200%)
+        int y;
+        const int W = 800, Pad = 12;
 
         class Slider
         {
@@ -28,16 +29,20 @@ namespace Autumn
             public float min, max;
         }
 
+        int S(int v) { return (int)Math.Round(v * k); }
+
         public DiagPanel(App a)
         {
             app = a;
+            try { using (var g = CreateGraphics()) k = Math.Max(1f, g.DpiX / 96f); } catch (Exception) { k = 1f; }
             Text = Loc.T("Panel");
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(W, 720);
-            MinimumSize = new Size(W, 400);
+            ClientSize = new Size(S(W), S(760));
+            MinimumSize = new Size(S(W), S(400));
             AutoScroll = true;
             BackColor = SystemColors.Window;
             using (var bmp = LeafLook.RenderIcon(32)) Icon = Icon.FromHandle(bmp.GetHicon());
+            y = S(10);
 
             AddHeader(Loc.T("Live state"));
             state = new TextBox();
@@ -46,16 +51,18 @@ namespace Autumn
             state.ScrollBars = ScrollBars.Vertical;
             state.Font = new Font("Consolas", 9.5f);
             state.BorderStyle = BorderStyle.FixedSingle;
-            state.Location = new Point(Pad, y);
-            state.Size = new Size(W - 2 * Pad, 300);
+            state.Location = new Point(S(Pad), y);
+            state.Size = new Size(S(W - 2 * Pad), S(320));
             state.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             Controls.Add(state);
-            y += 310;
+            y += S(328);
 
             copyBtn = new Button();
             copyBtn.Text = Loc.T("Copy state");
-            copyBtn.Location = new Point(Pad, y);
-            copyBtn.Size = new Size(120, 26);
+            copyBtn.AutoSize = true;
+            copyBtn.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            copyBtn.MinimumSize = new Size(S(110), S(28));
+            copyBtn.Location = new Point(S(Pad), y);
             copyBtn.Click += delegate
             {
                 try { Clipboard.SetText(state.Text); copyBtn.Text = Loc.T("Copied"); } catch (Exception) { }
@@ -63,21 +70,23 @@ namespace Autumn
             Controls.Add(copyBtn);
             var resetCnt = new Button();
             resetCnt.Text = Loc.T("Reset counters");
-            resetCnt.Location = new Point(Pad + 130, y);
-            resetCnt.Size = new Size(130, 26);
+            resetCnt.AutoSize = true;
+            resetCnt.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            resetCnt.MinimumSize = new Size(S(110), S(28));
+            resetCnt.Location = new Point(copyBtn.Right + S(8), y);
             resetCnt.Click += delegate { app.A.ResetCounters(); app.W.Journal.Dirty = true; };
             Controls.Add(resetCnt);
-            y += 38;
+            y += copyBtn.Height + S(12);
 
             AddHeader(Loc.T("Advanced settings"));
-            AddSlider("Leaf density", 0.2f, 2.5f, delegate { return app.W.Density; }, delegate(float v) { app.W.Density = v; });
+            AddSlider("Leaf density", 0.2f, 3.5f, delegate { return app.W.Density; }, delegate(float v) { app.W.Density = v; });
             AddSlider("Fall speed", 0.3f, 2.0f, delegate { return app.W.FallScale; }, delegate(float v) { app.W.FallScale = v; });
             AddSlider("Wind strength", 0.0f, 2.5f, delegate { return app.W.WindScale; }, delegate(float v) { app.W.WindScale = v; });
             AddSlider("Rain intensity", 0.2f, 2.0f, delegate { return app.W.RainIntensity; }, delegate(float v) { app.W.RainIntensity = v; });
             AddSlider("Rain slant", 0.0f, 3.0f, delegate { return app.W.RainSlant; }, delegate(float v) { app.W.RainSlant = v; });
             AddSlider("Snow amount", 0.2f, 2.5f, delegate { return app.W.SnowAmount; }, delegate(float v) { app.W.SnowAmount = v; });
 
-            Label sl = MakeLabel(Loc.T("Snow style"), Pad, y, 190);
+            MakeLabel(Loc.T("Snow style"), S(Pad), y, S(235));
             snowStyle = new ComboBox();
             snowStyle.DropDownStyle = ComboBoxStyle.DropDownList;
             snowStyle.Items.Add(Loc.T("Mixed"));
@@ -85,11 +94,11 @@ namespace Autumn
             snowStyle.Items.Add(Loc.T("Crystals"));
             snowStyle.Items.Add(Loc.T("Big only"));
             snowStyle.SelectedIndex = Math.Max(0, Math.Min(3, app.W.SnowStyle));
-            snowStyle.Location = new Point(Pad + 195, y);
-            snowStyle.Size = new Size(200, 24);
+            snowStyle.Location = new Point(S(Pad + 245), y);
+            snowStyle.Size = new Size(S(220), S(26));
             snowStyle.SelectedIndexChanged += delegate { app.W.SnowStyle = snowStyle.SelectedIndex; app.SaveSettings(); };
             Controls.Add(snowStyle);
-            y += 32;
+            y += S(36);
 
             AddSlider("Master volume", 0.0f, 1.5f, delegate { return app.A.VolMaster; }, delegate(float v) { app.A.VolMaster = v; });
             AddSlider("Rain volume", 0.0f, 2.0f, delegate { return app.A.VolRain; }, delegate(float v) { app.A.VolRain = v; });
@@ -98,25 +107,29 @@ namespace Autumn
             fps30 = new CheckBox();
             fps30.Text = Loc.T("30 fps cap");
             fps30.Checked = app.Fps30;
-            fps30.Location = new Point(Pad, y);
             fps30.AutoSize = true;
+            fps30.Location = new Point(S(Pad), y);
             fps30.CheckedChanged += delegate { app.Fps30 = fps30.Checked; app.SaveSettings(); };
             Controls.Add(fps30);
-            y += 30;
+            y += fps30.Height + S(10);
 
             var reset = new Button();
             reset.Text = Loc.T("Reset defaults");
-            reset.Location = new Point(Pad, y);
-            reset.Size = new Size(140, 26);
+            reset.AutoSize = true;
+            reset.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            reset.MinimumSize = new Size(S(120), S(28));
+            reset.Location = new Point(S(Pad), y);
             reset.Click += delegate { ResetDefaults(); };
             Controls.Add(reset);
             var close = new Button();
             close.Text = Loc.T("Close");
-            close.Location = new Point(Pad + 150, y);
-            close.Size = new Size(100, 26);
+            close.AutoSize = true;
+            close.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            close.MinimumSize = new Size(S(90), S(28));
+            close.Location = new Point(reset.Right + S(8), y);
             close.Click += delegate { Close(); };
             Controls.Add(close);
-            y += 36;
+            y += reset.Height + S(16);
 
             timer.Interval = 250;
             timer.Tick += delegate { UpdateLive(); };
@@ -134,8 +147,8 @@ namespace Autumn
         {
             var l = new Label();
             l.Text = text;
-            l.Location = new Point(x, yy + 7);
-            l.Size = new Size(w, 20);
+            l.Location = new Point(x, yy + S(7));
+            l.Size = new Size(w, S(22));
             Controls.Add(l);
             return l;
         }
@@ -145,27 +158,26 @@ namespace Autumn
             var l = new Label();
             l.Text = text;
             l.Font = new Font(Font, FontStyle.Bold);
-            l.Location = new Point(Pad, y);
+            l.Location = new Point(S(Pad), y);
             l.AutoSize = true;
             Controls.Add(l);
-            y += 26;
+            y += l.Height + S(6);
         }
 
         void AddSlider(string name, float min, float max, Func<float> get, Action<float> set)
         {
-            MakeLabel(Loc.T(name), Pad, y, 190);
+            MakeLabel(Loc.T(name), S(Pad), y, S(235));
             var bar = new TrackBar();
             bar.Minimum = 0; bar.Maximum = 1000; bar.TickFrequency = 100;
             bar.LargeChange = 50; bar.SmallChange = 10;
             bar.AutoSize = false;
-            bar.Size = new Size(330, 30);
-            bar.Location = new Point(Pad + 195, y);
-            bar.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            bar.Size = new Size(S(310), S(34));
+            bar.Location = new Point(S(Pad + 245), y);
             float cur = get();
             bar.Value = max > min ? (int)Math.Round(Math.Max(0, Math.Min(1, (cur - min) / (max - min))) * 1000f) : 0;
             var val = new Label();
-            val.Location = new Point(Pad + 535, y + 7);
-            val.Size = new Size(70, 20);
+            val.Location = new Point(S(Pad + 565), y + S(8));
+            val.AutoSize = true;
             val.Text = cur.ToString("0.00", CultureInfo.InvariantCulture);
             var s = new Slider { bar = bar, val = val, get = get, set = set, min = min, max = max };
             bar.ValueChanged += delegate
@@ -179,7 +191,7 @@ namespace Autumn
             sliders.Add(s);
             Controls.Add(bar);
             Controls.Add(val);
-            y += 34;
+            y += S(40);
         }
 
         void ResetDefaults()
@@ -231,7 +243,21 @@ namespace Autumn
             sb.AppendLine("  ultimo errore audio: " + (a.LastError.Length > 0 ? a.LastError : "-"));
             sb.AppendLine("ultimo errore frame: " + (app.pLastError.Length > 0 ? app.pLastError : "-"));
             string text = sb.ToString();
-            if (state.Text != text) state.Text = text;
+            if (state.Text == text) return;
+            // Il testo cambia 4 volte al secondo: conserva la posizione di scorrimento/il cursore.
+            int first = 0;
+            try { first = state.GetCharIndexFromPosition(new Point(2, 2)); } catch (Exception) { }
+            state.Text = text;
+            if (first > 0)
+            {
+                try
+                {
+                    state.SelectionStart = Math.Min(first, state.TextLength);
+                    state.SelectionLength = 0;
+                    state.ScrollToCaret();
+                }
+                catch (Exception) { }
+            }
         }
     }
 }
