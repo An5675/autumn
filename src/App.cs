@@ -179,9 +179,10 @@ namespace Autumn
             menu.Items.Add(time);
             menu.Items.Add(new ToolStripSeparator());
 
-            menu.Items.Add(Loc.T("Summon a gust"), null, delegate { world.StartGust(380); });
+            menu.Items.Add(Loc.T("Summon a gust"), null, delegate { if (world != null) world.StartGust(380); });
             densityItem = new ToolStripMenuItem(Loc.T("More leaves"), null, delegate
             {
+                if (world == null) return;
                 world.Density = world.Density < 1.4f ? 1.9f : 1f;
                 SaveSettings();
             });
@@ -217,6 +218,13 @@ namespace Autumn
 
         void RefreshMenu()
         {
+            if (world == null)
+            {
+                titleItem.Text = "Autumn";
+                pauseItem.Text = Loc.T("Start");
+                startupItem.Checked = AutostartOn();
+                return;
+            }
             var sky = world.Sky;
             string part = sky.IsNight ? "night" : sky.SunElev < 6 ? (sky.Hour < 12 ? "dawn" : "dusk") : sky.Hour < 12 ? "morning" : sky.Hour < 17 ? "afternoon" : "evening";
             titleItem.Text = Loc.SeasonName(sky.Season) + " · " + Weather.Describe(world.Weather.Kind) + " · " + Loc.T(part);
@@ -243,6 +251,7 @@ namespace Autumn
 
         void OpenPanel()
         {
+            if (world == null) return;
             if (panel != null && !panel.IsDisposed) { panel.Activate(); return; }
             panel = new DiagPanel(this);
             panel.Show();
@@ -250,6 +259,7 @@ namespace Autumn
 
         void OpenAlmanac()
         {
+            if (world == null) return;
             if (almanac != null && !almanac.IsDisposed) { almanac.Activate(); return; }
             // Not added to our own windows: leaves may land on the Almanac too.
             almanac = new Almanac(world, delegate { var ev = world.Get<Events>(); if (ev != null) ev.StartYear(world); });
@@ -258,6 +268,7 @@ namespace Autumn
 
         void SetSeason(int k)
         {
+            if (world == null) return;
             world.Sky.SeasonOverride = k;
             if (world.Weather.Override < 0) world.Weather.SpellLeft = Math.Min(world.Weather.SpellLeft, 3);
             SaveSettings();
@@ -265,6 +276,7 @@ namespace Autumn
 
         void SetWeather(int k)
         {
+            if (world == null) return;
             world.Weather.Force(k);
             bool cold = k == (int)WeatherKind.Snow || k == (int)WeatherKind.Blizzard;
             world.Sky.ColdOverride = 0;
@@ -274,6 +286,7 @@ namespace Autumn
 
         void SetTime(int preset)
         {
+            if (world == null) return;
             timePreset = preset;
             if (preset == 0) { world.Sky.HourOverride = -1; return; }
             DateTime rise, set;
@@ -384,13 +397,17 @@ namespace Autumn
             if (stopped) SaveState();
         }
 
-        // Stop: toglie tutto dalla schermo e azzera la scena; al riavvio si riparte puliti.
-        void ResetScene()
+        // Stop: si butta via la scena (oggetti, sprite, cache), si liberano i buffer dell'overlay e
+        // si restituisce la memoria al sistema; ad Avvia si ricrea tutto da zero.
+        void ReleaseScene()
         {
             if (almanac != null && !almanac.IsDisposed) almanac.Close();
-            var old = world;
-            world = NewWorld(old.FirstTargetHandle);
-            LoadSettings();
+            if (panel != null && !panel.IsDisposed) panel.Close();
+            world = null;
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect(2, GCCollectionMode.Forced, true, true);
+            Native.TrimWorkingSet();
         }
 
         void SetLanguage(string lang)
@@ -411,6 +428,7 @@ namespace Autumn
         void BeginEnd()
         {
             if (stopping) return;
+            if (world == null) { stopped = false; Quit(); return; }
             SaveState(true);
             stopped = false;
             stopping = true;
@@ -420,6 +438,7 @@ namespace Autumn
 
         void SaveState(bool scene)
         {
+            if (world == null) return;
             try
             {
                 SaveSettings();
@@ -443,14 +462,14 @@ namespace Autumn
                 if (stopped)
                 {
                     int s0 = WaitHandle.WaitAny(handles, 200);
-                    if (s0 == 0) Post(delegate { world.StartGust(380); });
+                    if (s0 == 0) Post(delegate { if (world != null) world.StartGust(380); });
                     else if (s0 == 1) Post(BeginEnd);
                     else if (s0 == 2) Post(Dump);
                     else if (s0 == 3) Post(ReadCommand);
                     continue;
                 }
                 int sig = WaitHandle.WaitAny(handles, 0);
-                if (sig == 0) Post(delegate { world.StartGust(380); });
+                if (sig == 0) Post(delegate { if (world != null) world.StartGust(380); });
                 else if (sig == 1) Post(BeginEnd);
                 else if (sig == 2) Post(Dump);
                 else if (sig == 3) Post(ReadCommand);
@@ -478,14 +497,15 @@ namespace Autumn
                     {
                         stopApplied = true;
                         audio.StopNow();
-                        foreach (var o in overlays) { o.Frame(world, painter, true); o.SetHit(false); o.HideOverlay(); }
-                        ResetScene();
+                        foreach (var o in overlays) { o.SetHit(false); o.HideOverlay(); o.Release(); }
+                        ReleaseScene();
                     }
                     return;
                 }
                 if (stopApplied)
                 {
                     stopApplied = false;
+                    if (world == null) { world = NewWorld(IntPtr.Zero); LoadSettings(); }
                     foreach (var o in overlays) o.ShowOverlay();
                     last = clock.Elapsed.TotalSeconds;
                 }
@@ -564,6 +584,7 @@ namespace Autumn
 
         void ReadCommand()
         {
+            if (world == null) return;
             string path = Path.Combine(Path.GetTempPath(), "autumn.cmd");
             string text;
             try { text = File.ReadAllText(path); File.Delete(path); } catch { return; }
@@ -585,6 +606,7 @@ namespace Autumn
         // Debug aid: the overlay's own pixels (never screen content) over window outlines.
         void Dump()
         {
+            if (world == null) return;
             string dir = Path.GetTempPath();
             var sb = new StringBuilder();
             foreach (var w in world.Wins)
@@ -620,7 +642,13 @@ namespace Autumn
             {
                 BuildOverlays();
                 desk.RefreshMonitors();
-                world.RefreshMonitors();
+                if (stopped)
+                {
+                    foreach (var o in overlays) { o.SetHit(false); o.HideOverlay(); o.Release(); }
+                    Log("display changed while stopped; overlays=" + overlays.Count);
+                    return;
+                }
+                if (world != null) world.RefreshMonitors();
                 Log("display changed; overlays=" + overlays.Count);
             });
         }

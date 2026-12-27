@@ -66,6 +66,13 @@ namespace Autumn
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            Attach();
+        }
+
+        // Alloca DIB, superficie, bitmap e (se c'e') la texture GPU: la memoria pesante dell'overlay.
+        void Attach()
+        {
+            if (hBmp != IntPtr.Zero || !IsHandleCreated) return;
             var bi = new Native.BITMAPINFOHEADER();
             bi.biSize = 40; bi.biWidth = Area.Width; bi.biHeight = -Area.Height; bi.biPlanes = 1; bi.biBitCount = 32;
             IntPtr screen = Native.GetDC(IntPtr.Zero);
@@ -75,6 +82,7 @@ namespace Autumn
             oldBmp = Native.SelectObject(memDC, hBmp);
             canvas = new Bitmap(Area.Width, Area.Height, Area.Width * 4, PixelFormat.Format32bppPArgb, bits);
             surface = new Surface { Bits = bits, W = Area.Width, H = Area.Height, Stride = Area.Width * 4 };
+            tiles = null; blank = true; prev.Clear(); cur.Clear(); clusters.Clear();
             if (Gpu.Available)
             {
                 gpu = Gpu.Create(Handle, Area.Width, Area.Height);
@@ -91,6 +99,18 @@ namespace Autumn
                 }
             }
             Present(new Rectangle(0, 0, Area.Width, Area.Height));
+        }
+
+        // Libera i buffer pesanti (DIB, bitmap, texture GPU): usato quando l'app e' in Stop.
+        public void Release()
+        {
+            if (gpu != IntPtr.Zero) { Gpu.Destroy(gpu); gpu = IntPtr.Zero; }
+            surface = null;
+            if (canvas != null) { canvas.Dispose(); canvas = null; }
+            if (memDC != IntPtr.Zero) { Native.SelectObject(memDC, oldBmp); Native.DeleteDC(memDC); memDC = IntPtr.Zero; }
+            if (hBmp != IntPtr.Zero) { Native.DeleteObject(hBmp); hBmp = IntPtr.Zero; }
+            bits = IntPtr.Zero; oldBmp = IntPtr.Zero;
+            tiles = null; blank = true; prev.Clear(); cur.Clear(); clusters.Clear();
         }
 
         bool hitThrough = true;
@@ -110,7 +130,7 @@ namespace Autumn
 
         public void HideOverlay() { if (Visible) Hide(); }
 
-        public void ShowOverlay() { if (!Visible) Show(); KeepOnTop(); }
+        public void ShowOverlay() { Attach(); if (!Visible) Show(); KeepOnTop(); }
 
         public void KeepOnTop()
         {

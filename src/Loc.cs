@@ -481,6 +481,8 @@ namespace Autumn
             RowIt("bird feeder", "mangiatoia");
             RowIt("visible", "visibile");
             RowIt("next launch", "prossimo lancio");
+            RowIt("memory", "memoria");
+            RowIt("managed", "gestita");
             RowIt("charge", "carica");
             RowIt("acorn out", "ghianda in giro");
             RowIt("Dots", "Tondi");

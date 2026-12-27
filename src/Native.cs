@@ -123,6 +123,15 @@ namespace Autumn
             return GetLastInputInfo(ref lii) ? unchecked(GetTickCount() - lii.dwTime) / 1000.0 : 0;
         }
 
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll")] static extern bool SetProcessWorkingSetSize(IntPtr h, IntPtr min, IntPtr max);
+
+        // Restituisce al sistema la memoria non piu' usata (dopo il GC).
+        public static void TrimWorkingSet()
+        {
+            try { SetProcessWorkingSetSize(GetCurrentProcess(), (IntPtr)(-1), (IntPtr)(-1)); } catch (Exception) { }
+        }
+
         public static long ExStyle(IntPtr h) { return GetWindowLongPtr(h, GWL_EXSTYLE).ToInt64(); }
         public static long Style(IntPtr h) { return GetWindowLongPtr(h, GWL_STYLE).ToInt64(); }
 

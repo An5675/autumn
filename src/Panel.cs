@@ -257,6 +257,9 @@ namespace Autumn
             }
             sb.AppendLine("  " + Loc.T("last audio error") + ": " + (a.LastError.Length > 0 ? a.LastError : "-"));
             sb.AppendLine(Loc.T("last frame error") + ": " + (app.pLastError.Length > 0 ? app.pLastError : "-"));
+            long ws = 0, gc = 0;
+            try { ws = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64 / 1048576; gc = GC.GetTotalMemory(false) / 1048576; } catch (Exception) { }
+            sb.AppendLine(Loc.T("memory") + ": " + ws + " MB (" + Loc.T("managed") + " " + gc + " MB)");
             string text = sb.ToString();
             if (state.Text == text) return;
             // Il testo cambia 4 volte al secondo: conserva la posizione di scorrimento/il cursore.
