@@ -148,6 +148,60 @@ namespace Autumn
             return box;
         }
 
+        // As DrawClipped, but builds the visible x-spans row by row (fast for large sprites).
+        public static Rectangle DrawClippedSpan(Surface s, Pixels p, int dx, int dy, uint alpha, Light l, List<Rectangle> hidden)
+        {
+            int x0 = Math.Max(0, dx), y0 = Math.Max(0, dy), x1 = Math.Min(s.W, dx + p.W), y1 = Math.Min(s.H, dy + p.H);
+            if (x0 >= x1 || y0 >= y1) return Rectangle.Empty;
+            var box = Rectangle.FromLTRB(x0, y0, x1, y1);
+            bool cuts = false;
+            foreach (var h in hidden) if (h.IntersectsWith(box)) { cuts = true; break; }
+            if (!cuts) return Draw(s, p, dx, dy, alpha, l);
+            bool tint = !l.White;
+            int nH = hidden.Count;
+            var hl = new int[nH]; var hr = new int[nH];
+            fixed (uint* sp = p.Data)
+                for (int y = y0; y < y1; y++)
+                {
+                    int n = 0;
+                    for (int i = 0; i < nH; i++)
+                    {
+                        var h = hidden[i];
+                        if (y < h.Top || y >= h.Bottom) continue;
+                        int a = Math.Max(x0, h.Left), b = Math.Min(x1, h.Right);
+                        if (b <= a) continue;
+                        hl[n] = a; hr[n] = b; n++;
+                    }
+                    for (int i = 1; i < n; i++)
+                    {
+                        int a = hl[i], b = hr[i], j = i - 1;
+                        while (j >= 0 && hl[j] > a) { hl[j + 1] = hl[j]; hr[j + 1] = hr[j]; j--; }
+                        hl[j + 1] = a; hr[j + 1] = b;
+                    }
+                    uint* row = Row(s, y);
+                    uint* qrow = sp + (y - dy) * p.W;
+                    int cur = x0, k = 0;
+                    while (cur < x1)
+                    {
+                        while (k < n && hr[k] <= cur) k++;
+                        if (k < n && hl[k] <= cur) { cur = hr[k]; k++; continue; }
+                        int segEnd = k < n ? Math.Min(x1, hl[k]) : x1;
+                        uint* d = row + cur;
+                        uint* q = qrow + (cur - dx);
+                        for (int x = cur; x < segEnd; x++, d++, q++)
+                        {
+                            uint c = *q;
+                            if (c == 0) continue;
+                            if (alpha < 256) c = Mul(c, alpha);
+                            if (tint) c = Tint(c, l);
+                            Over(d, c);
+                        }
+                        cur = segEnd;
+                    }
+                }
+            return box;
+        }
+
         // Bilinear, affine-transformed blend. The matrix maps sprite pixel coordinates to surface
         // coordinates, in System.Drawing's element order. additive=true accumulates light instead.
         public static Rectangle DrawAffine(Surface s, Pixels p, float[] e, uint alpha, Light l, bool additive)
