@@ -15,11 +15,10 @@ namespace Autumn
         {
             public WinInfo Host; public float RelX, Width, Wet, DripT;
         }
-        class Drop { public float X, Y, Prev, Vy; public bool Used; }
+        class Drop { public float X, Y, Prev, Vy; }
         readonly List<Puddle> puddles = new List<Puddle>();
         readonly List<Drop> drops = new List<Drop>();
         readonly Dictionary<string, Pixels> cache = new Dictionary<string, Pixels>();
-        float dryLog;
 
         public Puddles() { Layer = 9; }
 
