@@ -251,7 +251,7 @@ namespace Autumn
             {
                 sb.AppendLine(Loc.T("acorn dispenser") + ": " + wd.DispX.ToString("0", ci) + "," + wd.DispY.ToString("0", ci)
                     + "  " + Loc.T("visible") + ": " + (wd.DispenserOn(w) ? yes : no)
-                    + (wd.DispenserOn(w) ? "  " + Loc.T("next launch") + " " + wd.FireIn.ToString("0", ci) + "s" : ""));
+                    + (wd.DispenserOn(w) ? "  " + Loc.T("charge") + " " + (wd.Charge * 100f).ToString("0", ci) + "%  " + Loc.T("acorn out") + ": " + (wd.AcornOut(w) ? yes : no) : ""));
                 sb.AppendLine(Loc.T("bird feeder") + ": " + wd.FeedX.ToString("0", ci) + "," + wd.FeedY.ToString("0", ci)
                     + "  " + Loc.T("visible") + ": " + (wd.FeederOn(w) ? yes : no));
             }

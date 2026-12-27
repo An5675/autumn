@@ -16,7 +16,8 @@ namespace Autumn
         bool loaded;
         int drag;                 // 0 nessuno, 1 distributore, 2 mangiatoia
         float dragDx, dragDy;
-        float fireT = 14f;
+        bool charging;            // pulsante a carica premuto
+        float charge;             // 0..1 (piu' a lungo premuto, piu' forte il lancio)
         readonly Dictionary<string, Pixels> cache = new Dictionary<string, Pixels>();
 
         public Widgets() { Layer = 15; }
@@ -37,7 +38,22 @@ namespace Autumn
         public float FeederTrayY(World w) { return FeedY + FeedH * 0.5f * w.S; }
 
         public bool Dragging { get { return drag != 0; } }
-        public float FireIn { get { return Math.Max(0f, fireT); } }
+        public bool Charging { get { return charging; } }
+        public float Charge { get { return charge; } }
+
+        public bool AcornOut(World w)
+        {
+            var ac = w.Get<Acorns>();
+            return ac != null && ac.List.Count > 0;
+        }
+
+        // centro e raggio del pulsante a carica (sulla cassa del distributore)
+        public void ButtonHit(World w, out float bx, out float by, out float br)
+        {
+            float S = w.S;
+            bx = DispX + DispW * 0.30f * S; by = DispY + DispH * 0.72f * S;
+            br = DispW * 0.13f * S + 4 * S;
+        }
 
         public bool CursorOver(World w)
         {
@@ -77,15 +93,24 @@ namespace Autumn
             float S = w.S;
             bool onDisp = DispenserOn(w), onFeed = FeederOn(w);
             Rectangle rd = DispenserRect(w), rf = FeederRect(w);
-            // trascinamento col tasto sinistro
-            if (w.MouseDown && w.HaveCursor)
+            // pulsante a carica (sulla cassa del distributore)
+            bool overBtn = false;
+            if (onDisp && w.HaveCursor)
             {
-                if (drag == 0)
+                float bx, by, br;
+                ButtonHit(w, out bx, out by, out br);
+                float dx = w.CurX - bx, dy = w.CurY - by;
+                overBtn = dx * dx + dy * dy <= br * br;
+            }
+            if (w.MouseDown)
+            {
+                if (drag == 0 && !charging)
                 {
-                    if (onDisp && rd.Contains((int)w.CurX, (int)w.CurY)) { drag = 1; dragDx = w.CurX - DispX; dragDy = w.CurY - DispY; }
+                    if (overBtn) { charging = true; charge = 0f; }
+                    else if (onDisp && rd.Contains((int)w.CurX, (int)w.CurY)) { drag = 1; dragDx = w.CurX - DispX; dragDy = w.CurY - DispY; }
                     else if (onFeed && rf.Contains((int)w.CurX, (int)w.CurY)) { drag = 2; dragDx = w.CurX - FeedX; dragDy = w.CurY - FeedY; }
                 }
-                else
+                if (drag != 0)
                 {
                     float pw = (drag == 1 ? DispW : FeedW) * S, ph = (drag == 1 ? DispH : FeedH) * S;
                     float nx = w.CurX - dragDx, ny = w.CurY - dragDy;
@@ -93,31 +118,31 @@ namespace Autumn
                     ny = Math.Max(w.Virt.Top, Math.Min(w.Virt.Bottom - ph, ny));
                     if (drag == 1) { DispX = nx; DispY = ny; } else { FeedX = nx; FeedY = ny; }
                 }
+                if (charging) charge = Math.Min(1f, charge + dt / 1.2f);   // 1,2 s per la carica piena
             }
-            else if (drag != 0) { drag = 0; Save(w); }
-
-            // il distributore spara una ghianda (una alla volta) con lancio casuale
-            if (onDisp)
+            else
             {
-                var ac = w.Get<Acorns>();
-                if (ac != null && ac.List.Count == 0)
+                if (charging)
                 {
-                    fireT -= dt * (w.Sky.Lapsing ? 5 : 1);
-                    if (fireT <= 0)
+                    charging = false;
+                    var ac = w.Get<Acorns>();
+                    if (onDisp && ac != null && ac.List.Count == 0)
                     {
-                        fireT = w.Rand(26f, 62f);
+                        float power = 0.12f + 0.88f * charge;
                         float side = w.Chance(0.5f) ? -1f : 1f;
-                        var a = new Acorns.Acorn
+                        float vx = side * w.Rand(60f, 140f + 420f * power) * S;
+                        float vy = -(360f + 760f * power) * S;
+                        ac.List.Add(new Acorns.Acorn
                         {
                             X = DispX + DispW * 0.72f * S, Y = DispY + 10 * S,
                             Size = w.Rand(8f, 11f) * S, Angle = w.Rand(0, 6.28f),
-                            Vx = side * w.Rand(80f, 420f) * S, Vy = -w.Rand(380f, 680f) * S,
-                            Spin = w.Rand(-8, 8), Prev = DispY + 10 * S
-                        };
-                        ac.List.Add(a);
-                        if (w.Sound != null) w.Sound.Play("pop", 0.2f, 0f);
+                            Vx = vx, Vy = vy, Spin = w.Rand(-6, 6) * (0.5f + power), Prev = DispY
+                        });
+                        if (w.Sound != null) { w.Sound.Play("pop", 0.15f + 0.3f * power, 0f); w.Sound.Play("whoosh", 0.25f + 0.45f * power, side * 0.4f); }
                     }
+                    charge = 0f;
                 }
+                if (drag != 0) { drag = 0; Save(w); }
             }
         }
 
@@ -170,6 +195,10 @@ namespace Autumn
                         using (var br = new SolidBrush(dark)) g.FillEllipse(br, 0.88f, 0.03f, 0.10f, 0.09f);
                         // bordo cassa
                         using (var pen = new Pen(Color.FromArgb(90, 30, 20, 10), 0.02f)) g.DrawRectangle(pen, 0.10f, 0.36f, 0.80f, 0.44f);
+                        // pulsante a carica (anello scuro + centro ottone)
+                        using (var br = new SolidBrush(Color.FromArgb(230, 30, 22, 14))) g.FillEllipse(br, 0.30f - 0.15f, 0.72f - 0.15f, 0.30f, 0.30f);
+                        using (var br = new LinearGradientBrush(new PointF(0.20f, 0.62f), new PointF(0.40f, 0.82f), LeafLook.Hex("E8C06A"), LeafLook.Hex("A87A2E")))
+                            g.FillEllipse(br, 0.30f - 0.10f, 0.72f - 0.10f, 0.20f, 0.20f);
                     }
                     else
                     {
@@ -200,6 +229,34 @@ namespace Autumn
             return p;
         }
 
+        Pixels ButtonSprite(int level, float S)
+        {
+            int px = Math.Max(10, (int)Math.Round(26 * S));
+            string key = "widgetbtn:" + level + ":" + px;
+            Pixels p;
+            if (cache.TryGetValue(key, out p)) return p;
+            using (var b = new Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+            {
+                using (var g = Graphics.FromImage(b))
+                {
+                    g.Clear(Color.Transparent);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.ScaleTransform(px, px);
+                    using (var br = new SolidBrush(Color.FromArgb(210, 24, 18, 12))) g.FillEllipse(br, 0.02f, 0.02f, 0.96f, 0.96f);
+                    using (var pen = new Pen(Color.FromArgb(255, 232, 120, 40), 0.16f))
+                    {
+                        pen.StartCap = LineCap.Round;
+                        g.DrawArc(pen, 0.13f, 0.13f, 0.74f, 0.74f, -90f, 360f * level / 10f);
+                    }
+                    Color c = level >= 8 ? Color.FromArgb(255, 210, 70, 40) : level >= 4 ? Color.FromArgb(255, 235, 180, 60) : Color.FromArgb(230, 200, 190, 150);
+                    using (var br = new SolidBrush(c)) g.FillEllipse(br, 0.36f, 0.36f, 0.28f, 0.28f);
+                }
+                p = Pixels.From(b, px / 2f, px / 2f);
+            }
+            cache[key] = p;
+            return p;
+        }
+
         static void FillRound(Graphics g, Brush br, float x, float y, float w, float h, float r)
         {
             using (var path = new GraphicsPath())
@@ -222,6 +279,15 @@ namespace Autumn
                 var p = Sprite(1, w.S);
                 var r = Blit.Draw(s, p, (int)Math.Round(DispX) - area.Left, (int)Math.Round(DispY) - area.Top, 256, w.Sky.Light);
                 if (!r.IsEmpty) drawn.Add(r);
+                if (charging || charge > 0f)
+                {
+                    int lvl = Math.Max(1, Math.Min(10, (int)Math.Ceiling(charge * 10f)));
+                    var bp = ButtonSprite(lvl, w.S);
+                    float bx, by, br;
+                    ButtonHit(w, out bx, out by, out br);
+                    var rr = Blit.Draw(s, bp, (int)Math.Round(bx - bp.Cx) - area.Left, (int)Math.Round(by - bp.Cy) - area.Top, 256, Light.Full);
+                    if (!rr.IsEmpty) drawn.Add(rr);
+                }
             }
             if (FeederOn(w))
             {
