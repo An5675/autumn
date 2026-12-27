@@ -300,7 +300,6 @@ namespace Autumn
             if (cache.TryGetValue(key, out p)) return p;
             if (cache.Count > 6) cache.Clear();
             int W = Math.Max(200, spanPx), H = Math.Max(160, hPx);
-            float baseX = 0f;      // l'ancora è il bordo sinistro (o destro, specchiato)
             using (var b = new Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
             {
                 using (var g = Graphics.FromImage(b))
