@@ -235,6 +235,8 @@ namespace Autumn
 
         public float CursorWindXAt(float x, float y, float radius) { return CurWindX * CursorWindFactor(x, y, radius); }
 
+        public float CursorWindYAt(float x, float y, float radius) { return CurWindY * CursorWindFactor(x, y, radius); }
+
         // Top of whatever is lying on a ledge at x: leaves and snow.
         public float HeightAt(WinInfo host, float x)
         {
