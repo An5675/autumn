@@ -359,6 +359,7 @@ namespace Autumn
     {
         public static void AddSystems(World w)
         {
+            w.Systems.Add(new NightSky());
             w.Systems.Add(new Clouds());
             w.Systems.Add(new Widgets());
             w.Systems.Add(new Acorns());
@@ -370,6 +371,7 @@ namespace Autumn
             w.Systems.Add(new Fireflies());
             w.Systems.Add(new Meteors());
             w.Systems.Add(new Aurora());
+            w.Systems.Add(new Owl());
             w.Systems.Add(new Birds());
             w.Systems.Add(new Geese());
             w.Systems.Add(new Butterflies());
