@@ -477,7 +477,7 @@ namespace Autumn
                     if (!stopApplied)
                     {
                         stopApplied = true;
-                        audio.Idle = true;
+                        audio.StopNow();
                         foreach (var o in overlays) { o.Frame(world, painter, true); o.HideOverlay(); }
                         ResetScene();
                     }

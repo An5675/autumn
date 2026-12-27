@@ -240,7 +240,7 @@ namespace Autumn
             Row("Quiet", "Basso", "Bajo", "Leise", "轻", "小さく", "작게");
             Row("Full", "Pieno", "Alto", "Laut", "满", "大きく", "크게");
             Row("Pause", "Pausa", "Pausa", "Pause", "暂停", "一時停止", "일시정지");
-            Row("Stop", "Ferma", "Detener", "Stoppen", "停止", "停止", "중지");
+            Row("Stop", "Stop", "Detener", "Stoppen", "停止", "停止", "중지");
             Row("Start", "Avvia", "Iniciar", "Starten", "启动", "開始", "시작");
             Row("Language", "Lingua", "Idioma", "Sprache", "语言", "言語", "언어");
             Row("Let spring end", "Lascia finire la primavera", "Dejar terminar la primavera", "Frühling enden lassen", "让春天结束", "春を終わらせる", "봄을 보내기");

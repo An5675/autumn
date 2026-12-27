@@ -43,6 +43,7 @@ namespace Autumn
 
         public volatile float Master = 0.35f;     // 0 off, 0.35 quiet, 0.8 full
         public volatile bool Idle;                // person away: fade everything out
+        volatile bool stopNow;                    // stop: chiudi subito device e svuota tutto
         // Volumi avanzati dal pannello (1 = originale).
         public volatile float VolMaster = 1f, VolRain = 1f, VolWind = 1f, VolCrickets = 1f;
         readonly object gate = new object();
@@ -107,6 +108,15 @@ namespace Autumn
 
         public void CricketTemperature(float t) { var c = ambients["crickets"] as Crickets; if (c != null) c.Temperature = t; }
 
+        // Come se l'app fosse chiusa: niente voci, ambienti a zero, device chiuso subito.
+        public void StopNow()
+        {
+            Idle = true;
+            foreach (var a in ambients.Values) { a.Target = 0; a.Level = 0; }
+            lock (gate) voices.Clear();
+            stopNow = true;
+        }
+
         // ---------------------------------------------------------------- device
 
         bool Open()
@@ -169,6 +179,13 @@ namespace Autumn
                 }
                 lastLoop = nowT;
                 if (Idle != lastIdle) { lastIdle = Idle; if (Log != null) Log("audio idle=" + Idle); }
+                if (stopNow)
+                {
+                    stopNow = false;
+                    if (open) Close();
+                    foreach (var a in ambients.Values) { a.Target = 0; a.Level = 0; }
+                    masterNow = 0; silentFor = 0;
+                }
                 bool audible;
                 lock (gate) audible = voices.Count > 0;
                 foreach (var a in ambients.Values) audible |= a.Level > 0.002f || (a.Target > 0.002f && !Idle && Master > 0.001f);
