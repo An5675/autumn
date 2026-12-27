@@ -137,12 +137,13 @@ namespace Autumn
             }
         }
 
-        // frames: 0 posato (occhi aperti), 1 posato (occhi chiusi), 2/3 in volo (ali su/giu)
+        // frames: 0 posato (occhi aperti), 1 posato (occhi chiusi), 2/3 planata (ali distese, leggera
+        // inclinazione) — il gufo non sbatte le ali; lo sbatacchio e' in BatArt per i pipistrelli.
         Pixels Sprite(int frame, float S)
         {
             bool fly = frame >= 2;
-            int pw = (int)Math.Ceiling((fly ? 56 : 42) * S), ph = (int)Math.Ceiling((fly ? 46 : 48) * S);
-            string key = "owl" + frame + ":" + pw + "x" + ph;
+            int pw = (int)Math.Ceiling((fly ? 64 : 42) * S), ph = (int)Math.Ceiling((fly ? 40 : 48) * S);
+            string key = "owl2-" + frame + ":" + pw + "x" + ph;
             Pixels p;
             if (cache.TryGetValue(key, out p)) return p;
             using (var b = new Bitmap(pw, ph, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
@@ -152,88 +153,113 @@ namespace Autumn
                     g.Clear(Color.Transparent);
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.ScaleTransform(pw, ph);
-                    Color brownA = LeafLook.Hex("9A7850"), brownB = LeafLook.Hex("5E4226"), dark = LeafLook.Hex("33240F");
-                    Color belly = LeafLook.Hex("E2CFA8"), eye = LeafLook.Hex("F2C230"), beak = LeafLook.Hex("E08A28");
+                    Color greyA = LeafLook.Hex("8E8A80"), greyB = LeafLook.Hex("56524A"), dark = LeafLook.Hex("232019");
+                    Color belly = LeafLook.Hex("CFC8B4"), eye = LeafLook.Hex("E8B81E"), beak = LeafLook.Hex("C98A2A");
                     if (!fly)
                     {
-                        // ali chiuse ai lati del corpo
-                        using (var br = new LinearGradientBrush(new PointF(0, 0.3f), new PointF(0, 0.9f), brownA, brownB))
+                        // corpo grigio sporco
+                        using (var br = new LinearGradientBrush(new PointF(0, 0.3f), new PointF(0, 0.9f), greyA, greyB))
                             g.FillEllipse(br, 0.16f, 0.36f, 0.68f, 0.60f);
-                        // pancia chiara con striature
-                        using (var br = new SolidBrush(belly)) g.FillEllipse(br, 0.30f, 0.52f, 0.40f, 0.36f);
-                        using (var pen = new Pen(Color.FromArgb(120, 90, 66, 34), 0.015f))
-                            for (int i = 0; i < 4; i++) g.DrawLine(pen, 0.36f, 0.59f + i * 0.07f, 0.44f, 0.63f + i * 0.07f);
-                        // ciuffi delle orecchie
-                        using (var br = new SolidBrush(brownB))
+                        // ali chiuse con barre scure
+                        using (var pen = new Pen(Color.FromArgb(140, 40, 36, 30), 0.035f))
                         {
-                            g.FillPolygon(br, new[] { new PointF(0.26f, 0.20f), new PointF(0.24f, 0.04f), new PointF(0.40f, 0.14f) });
-                            g.FillPolygon(br, new[] { new PointF(0.74f, 0.20f), new PointF(0.76f, 0.04f), new PointF(0.60f, 0.14f) });
+                            pen.StartCap = LineCap.Round;
+                            g.DrawLine(pen, 0.22f, 0.48f, 0.34f, 0.76f);
+                            g.DrawLine(pen, 0.78f, 0.48f, 0.66f, 0.76f);
+                            g.DrawLine(pen, 0.20f, 0.60f, 0.32f, 0.86f);
+                            g.DrawLine(pen, 0.80f, 0.60f, 0.68f, 0.86f);
+                        }
+                        // pancia chiara con macchie
+                        using (var br = new SolidBrush(belly)) g.FillEllipse(br, 0.30f, 0.52f, 0.40f, 0.36f);
+                        using (var pen = new Pen(Color.FromArgb(150, 70, 64, 52), 0.02f))
+                            for (int i = 0; i < 4; i++) { g.DrawLine(pen, 0.37f, 0.60f + i * 0.065f, 0.44f, 0.635f + i * 0.065f); g.DrawLine(pen, 0.63f, 0.60f + i * 0.065f, 0.56f, 0.635f + i * 0.065f); }
+                        // ciuffi lunghi e appuntiti (aria arcigna)
+                        using (var br = new SolidBrush(greyB))
+                        {
+                            g.FillPolygon(br, new[] { new PointF(0.22f, 0.22f), new PointF(0.18f, 0.00f), new PointF(0.40f, 0.14f) });
+                            g.FillPolygon(br, new[] { new PointF(0.78f, 0.22f), new PointF(0.82f, 0.00f), new PointF(0.60f, 0.14f) });
                         }
                         // testa
-                        using (var br = new LinearGradientBrush(new PointF(0.5f, 0.1f), new PointF(0.5f, 0.5f), brownA, brownB))
+                        using (var br = new LinearGradientBrush(new PointF(0.5f, 0.1f), new PointF(0.5f, 0.5f), greyA, greyB))
                             g.FillEllipse(br, 0.17f, 0.10f, 0.66f, 0.46f);
                         // disco facciale
-                        using (var br = new SolidBrush(LeafLook.Hex("D8C49C"))) g.FillEllipse(br, 0.25f, 0.15f, 0.50f, 0.36f);
-                        // occhi grandi gialli
-                        using (var br = new SolidBrush(dark)) { g.FillEllipse(br, 0.29f, 0.20f, 0.19f, 0.19f); g.FillEllipse(br, 0.52f, 0.20f, 0.19f, 0.19f); }
-                        using (var br = new SolidBrush(eye)) { g.FillEllipse(br, 0.315f, 0.225f, 0.14f, 0.14f); g.FillEllipse(br, 0.545f, 0.225f, 0.14f, 0.14f); }
+                        using (var br = new SolidBrush(LeafLook.Hex("BDB6A2"))) g.FillEllipse(br, 0.25f, 0.15f, 0.50f, 0.36f);
+                        // occhi gialli con palpebra socchiusa (sguardo truce)
+                        using (var br = new SolidBrush(dark)) { g.FillEllipse(br, 0.285f, 0.205f, 0.20f, 0.185f); g.FillEllipse(br, 0.515f, 0.205f, 0.20f, 0.185f); }
+                        using (var br = new SolidBrush(eye))
+                        {
+                            g.FillEllipse(br, 0.31f, 0.235f, 0.15f, 0.135f);
+                            g.FillEllipse(br, 0.54f, 0.235f, 0.15f, 0.135f);
+                        }
                         if (frame == 0)
                         {
-                            using (var br = new SolidBrush(Color.FromArgb(255, 18, 14, 10))) { g.FillEllipse(br, 0.355f, 0.27f, 0.07f, 0.07f); g.FillEllipse(br, 0.585f, 0.27f, 0.07f, 0.07f); }
-                            using (var br = new SolidBrush(Color.FromArgb(230, 255, 255, 255))) { g.FillEllipse(br, 0.37f, 0.28f, 0.022f, 0.022f); g.FillEllipse(br, 0.60f, 0.28f, 0.022f, 0.022f); }
+                            using (var br = new SolidBrush(Color.FromArgb(255, 14, 11, 8))) { g.FillEllipse(br, 0.355f, 0.275f, 0.072f, 0.075f); g.FillEllipse(br, 0.585f, 0.275f, 0.072f, 0.075f); }
+                            using (var br = new SolidBrush(Color.FromArgb(230, 255, 250, 220))) { g.FillEllipse(br, 0.372f, 0.286f, 0.02f, 0.02f); g.FillEllipse(br, 0.602f, 0.286f, 0.02f, 0.02f); }
                         }
                         else
                         {
-                            // palpebre chiuse
-                            using (var pen = new Pen(dark, 0.03f))
+                            using (var br = new SolidBrush(LeafLook.Hex("BDB6A2"))) g.FillEllipse(br, 0.30f, 0.24f, 0.17f, 0.12f);
+                            using (var br = new SolidBrush(LeafLook.Hex("BDB6A2"))) g.FillEllipse(br, 0.53f, 0.24f, 0.17f, 0.12f);
+                            using (var pen = new Pen(dark, 0.028f))
                             {
                                 pen.StartCap = LineCap.Round;
-                                g.DrawLine(pen, 0.325f, 0.30f, 0.455f, 0.30f);
-                                g.DrawLine(pen, 0.555f, 0.30f, 0.685f, 0.30f);
+                                g.DrawLine(pen, 0.325f, 0.295f, 0.455f, 0.295f);
+                                g.DrawLine(pen, 0.555f, 0.295f, 0.685f, 0.295f);
                             }
                         }
-                        // becco
-                        using (var br = new SolidBrush(beak)) g.FillPolygon(br, new[] { new PointF(0.46f, 0.38f), new PointF(0.54f, 0.38f), new PointF(0.50f, 0.47f) });
-                        // artigli sul bordo
-                        using (var pen = new Pen(dark, 0.025f))
+                        // sopracciglia aggressive: scendono verso il centro del becco
+                        using (var br = new SolidBrush(dark))
+                        {
+                            g.FillPolygon(br, new[] { new PointF(0.255f, 0.16f), new PointF(0.47f, 0.26f), new PointF(0.47f, 0.31f), new PointF(0.25f, 0.22f) });
+                            g.FillPolygon(br, new[] { new PointF(0.745f, 0.16f), new PointF(0.53f, 0.26f), new PointF(0.53f, 0.31f), new PointF(0.75f, 0.22f) });
+                        }
+                        // becco adunco, piu' grande
+                        using (var br = new SolidBrush(beak)) g.FillPolygon(br, new[] { new PointF(0.455f, 0.36f), new PointF(0.545f, 0.36f), new PointF(0.52f, 0.47f), new PointF(0.5f, 0.52f), new PointF(0.48f, 0.47f) });
+                        using (var pen = new Pen(dark, 0.02f)) { g.DrawLine(pen, 0.50f, 0.42f, 0.50f, 0.50f); }
+                        // artigli stretti sul bordo
+                        using (var pen = new Pen(dark, 0.03f))
                         {
                             pen.StartCap = LineCap.Round;
-                            g.DrawLine(pen, 0.36f, 0.93f, 0.36f, 0.99f); g.DrawLine(pen, 0.42f, 0.94f, 0.42f, 0.99f);
-                            g.DrawLine(pen, 0.58f, 0.94f, 0.58f, 0.99f); g.DrawLine(pen, 0.64f, 0.93f, 0.64f, 0.99f);
+                            g.DrawLine(pen, 0.34f, 0.92f, 0.34f, 0.99f); g.DrawLine(pen, 0.40f, 0.94f, 0.41f, 0.99f);
+                            g.DrawLine(pen, 0.60f, 0.94f, 0.59f, 0.99f); g.DrawLine(pen, 0.66f, 0.92f, 0.66f, 0.99f);
                         }
                     }
                     else
                     {
-                        bool up = frame == 2;
-                        // ali spiegate
-                        using (var br = new LinearGradientBrush(new PointF(0, 0.2f), new PointF(0, 0.8f), brownA, brownB))
+                        // planata: ali distese e ferme (frame 2 piatte, frame 3 leggermente arcuite = planata morbida)
+                        bool arc = frame == 3;
+                        using (var br = new LinearGradientBrush(new PointF(0, 0.25f), new PointF(0, 0.75f), greyA, greyB))
                         {
-                            if (up)
-                            {
-                                g.FillPolygon(br, new[] { new PointF(0.48f, 0.52f), new PointF(0.06f, 0.06f), new PointF(0.34f, 0.14f), new PointF(0.50f, 0.42f) });
-                                g.FillPolygon(br, new[] { new PointF(0.52f, 0.52f), new PointF(0.94f, 0.06f), new PointF(0.66f, 0.14f), new PointF(0.50f, 0.42f) });
-                            }
-                            else
-                            {
-                                g.FillPolygon(br, new[] { new PointF(0.46f, 0.52f), new PointF(0.08f, 0.90f), new PointF(0.30f, 0.80f), new PointF(0.48f, 0.60f) });
-                                g.FillPolygon(br, new[] { new PointF(0.54f, 0.52f), new PointF(0.92f, 0.90f), new PointF(0.70f, 0.80f), new PointF(0.52f, 0.60f) });
-                            }
+                            float tip = arc ? 0.78f : 0.70f;
+                            g.FillPolygon(br, new[] { new PointF(0.47f, 0.46f), new PointF(0.02f, arc ? 0.52f : 0.36f), new PointF(0.20f, tip - 0.16f), new PointF(0.48f, 0.56f) });
+                            g.FillPolygon(br, new[] { new PointF(0.53f, 0.46f), new PointF(0.98f, arc ? 0.52f : 0.36f), new PointF(0.80f, tip - 0.16f), new PointF(0.52f, 0.56f) });
                         }
-                        // corpo
-                        using (var br = new LinearGradientBrush(new PointF(0.5f, 0.3f), new PointF(0.5f, 0.9f), brownA, brownB))
-                            g.FillEllipse(br, 0.36f, 0.34f, 0.28f, 0.52f);
-                        using (var br = new SolidBrush(belly)) g.FillEllipse(br, 0.42f, 0.50f, 0.16f, 0.30f);
-                        // testa con orecchie
-                        using (var br = new SolidBrush(brownB))
+                        // penne d'ala scure in punta
+                        using (var br = new SolidBrush(dark))
                         {
-                            g.FillPolygon(br, new[] { new PointF(0.38f, 0.36f), new PointF(0.36f, 0.24f), new PointF(0.46f, 0.30f) });
-                            g.FillPolygon(br, new[] { new PointF(0.62f, 0.36f), new PointF(0.64f, 0.24f), new PointF(0.54f, 0.30f) });
+                            g.FillPolygon(br, new[] { new PointF(0.10f, arc ? 0.50f : 0.40f), new PointF(0.02f, arc ? 0.52f : 0.36f), new PointF(0.16f, arc ? 0.56f : 0.45f) });
+                            g.FillPolygon(br, new[] { new PointF(0.90f, arc ? 0.50f : 0.40f), new PointF(0.98f, arc ? 0.52f : 0.36f), new PointF(0.84f, arc ? 0.56f : 0.45f) });
                         }
-                        using (var br = new SolidBrush(brownA)) g.FillEllipse(br, 0.37f, 0.26f, 0.26f, 0.24f);
-                        using (var br = new SolidBrush(LeafLook.Hex("D8C49C"))) g.FillEllipse(br, 0.40f, 0.29f, 0.20f, 0.17f);
-                        using (var br = new SolidBrush(eye)) { g.FillEllipse(br, 0.415f, 0.325f, 0.065f, 0.065f); g.FillEllipse(br, 0.525f, 0.325f, 0.065f, 0.065f); }
-                        using (var br = new SolidBrush(dark)) { g.FillEllipse(br, 0.435f, 0.345f, 0.028f, 0.028f); g.FillEllipse(br, 0.545f, 0.345f, 0.028f, 0.028f); }
-                        using (var br = new SolidBrush(beak)) g.FillPolygon(br, new[] { new PointF(0.485f, 0.39f), new PointF(0.515f, 0.39f), new PointF(0.5f, 0.45f) });
+                        // corpo allungato
+                        using (var br = new LinearGradientBrush(new PointF(0.5f, 0.3f), new PointF(0.5f, 0.85f), greyA, greyB))
+                            g.FillEllipse(br, 0.40f, 0.36f, 0.20f, 0.44f);
+                        using (var br = new SolidBrush(belly)) g.FillEllipse(br, 0.445f, 0.50f, 0.11f, 0.25f);
+                        // testa con ciuffi e sguardo truce
+                        using (var br = new SolidBrush(greyB))
+                        {
+                            g.FillPolygon(br, new[] { new PointF(0.40f, 0.34f), new PointF(0.36f, 0.20f), new PointF(0.48f, 0.28f) });
+                            g.FillPolygon(br, new[] { new PointF(0.60f, 0.34f), new PointF(0.64f, 0.20f), new PointF(0.52f, 0.28f) });
+                        }
+                        using (var br = new SolidBrush(greyA)) g.FillEllipse(br, 0.39f, 0.24f, 0.22f, 0.21f);
+                        using (var br = new SolidBrush(LeafLook.Hex("BDB6A2"))) g.FillEllipse(br, 0.415f, 0.265f, 0.17f, 0.15f);
+                        using (var br = new SolidBrush(eye)) { g.FillEllipse(br, 0.425f, 0.295f, 0.06f, 0.06f); g.FillEllipse(br, 0.515f, 0.295f, 0.06f, 0.06f); }
+                        using (var br = new SolidBrush(dark)) { g.FillEllipse(br, 0.442f, 0.31f, 0.026f, 0.026f); g.FillEllipse(br, 0.532f, 0.31f, 0.026f, 0.026f); }
+                        using (var br = new SolidBrush(dark))
+                        {
+                            g.FillPolygon(br, new[] { new PointF(0.405f, 0.265f), new PointF(0.50f, 0.31f), new PointF(0.405f, 0.30f) });
+                            g.FillPolygon(br, new[] { new PointF(0.595f, 0.265f), new PointF(0.50f, 0.31f), new PointF(0.595f, 0.30f) });
+                        }
+                        using (var br = new SolidBrush(beak)) g.FillPolygon(br, new[] { new PointF(0.478f, 0.345f), new PointF(0.522f, 0.345f), new PointF(0.5f, 0.42f) });
                     }
                 }
                 p = Pixels.From(b, pw / 2f, ph - 2f);
@@ -247,7 +273,7 @@ namespace Autumn
             if (state == 0) return;
             float S = w.S;
             int frame;
-            if (state == 2) frame = 2 + (((int)(t * 9f)) & 1);
+            if (state == 2) frame = 2 + (((int)(t * 1.6f)) & 1);       // planata: altalenata lenta, non battito
             else frame = ((int)(t * 0.35f) % 5 == 0) ? 1 : 0;      // ogni tanto chiude gli occhi
             var p = Sprite(frame, S);
             int dx = (int)Math.Round(x - area.Left - p.Cx);
