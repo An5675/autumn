@@ -48,6 +48,7 @@ namespace Autumn
         public double Idle;                       // seconds since the person last touched mouse or keyboard
         public bool MouseDown;                    // primary button held (state only; clicks still go to the windows below)
         public Rectangle Virt;
+        public readonly List<Rectangle> Monitors = new List<Rectangle>();
         float gustT = -1, gustAmp, nextGust, stopT, lastCrunch;
 
         // Cursor, shared by every system.
@@ -73,7 +74,25 @@ namespace Autumn
                 l = Math.Min(l, m.Left); t = Math.Min(t, m.Top); r = Math.Max(r, m.Right); b = Math.Max(b, m.Bottom);
             }
             Virt = Rectangle.FromLTRB(l, t, r, b);
+            Monitors.Clear();
+            foreach (var m in mons) Monitors.Add(Rectangle.FromLTRB(m.Left, m.Top, m.Right, m.Bottom));
             foreach (var leaf in Leaves) if (leaf.Resting && leaf.Host.IsGround) Detach(leaf, 0, 0);
+        }
+
+        // Monitor su cui l'utente sta lavorando: quello del puntatore, altrimenti quello della
+        // finestra in primo piano, altrimenti il primo. Serve per centrare le forme delle foglie.
+        public Rectangle PickMonitor()
+        {
+            if (Monitors.Count == 0) return Virt;
+            if (HaveCursor)
+                foreach (var m in Monitors) if (m.Contains((int)CurX, (int)CurY)) return m;
+            foreach (var w in Wins)
+            {
+                if (w.IsGround) continue;
+                var r = Rectangle.FromLTRB(w.Left, w.Top, w.Right, w.Bottom);
+                foreach (var m in Monitors) if (m.IntersectsWith(r)) return m;
+            }
+            return Monitors[0];
         }
 
         public float Rand(float a, float b) { return a + (float)Rng.NextDouble() * (b - a); }

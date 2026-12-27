@@ -56,6 +56,7 @@ namespace Autumn
             SpawnLeaves(dt);
             KickLeaves(dt);
             CursorWindResting(dt);
+            SweepGroundLeaves(dt);
             foreach (var leaf in Leaves)
             {
                 if (leaf.OnCursor) continue;
@@ -427,6 +428,32 @@ namespace Autumn
         }
 
         // ---------------------------------------------------------------- kicks
+
+        // Una finestra trascinata spazza via le foglie appoggiate a terra / sulla barra delle applicazioni
+        // quando il suo corpo le attraversa: i lati destro e sinistro fanno da paletta.
+        void SweepGroundLeaves(float dt)
+        {
+            foreach (var h in Wins)
+            {
+                if (h.IsGround) continue;
+                if (Math.Abs(h.Vx) < 18 * S && Math.Abs(h.Vy) < 18 * S) continue;
+                float margin = 6 * S;
+                foreach (var l in Leaves)
+                {
+                    if (!l.Resting || l.OnCursor) continue;
+                    var host = l.Host;
+                    if (host == null || !(host.IsGround || host.IsTaskbar)) continue;
+                    if (l.X < h.Left - margin || l.X > h.Right + margin) continue;
+                    if (l.Y < h.Top || l.Y > h.Bottom + 24 * S) continue;
+                    if (Time - l.RestSince < 0.15f) continue;
+                    SyncRestPosition(l);
+                    KickEnergy += Math.Min(0.6f, (Math.Abs(h.Vx) + Math.Abs(h.Vy)) / (900 * S));
+                    Journal.Count("kicked", 1);
+                    if (l.Golden) Journal.Discover(this, "golden");
+                    Detach(l, Clamp(h.Vx * Rand(0.55f, 0.9f), 900 * S), Math.Min(0f, h.Vy * 0.4f) - Rand(30, 110) * S, false);
+                }
+            }
+        }
 
         // Il vento del mouse stacca le foglie posate che attraversa.
         void CursorWindResting(float dt)

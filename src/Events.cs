@@ -16,8 +16,9 @@ namespace Autumn
         public bool SnowmanUp; public float SnowmanRelX, SnowmanFall; public WinInfo SnowmanHost;
         Pixels snowmanArt;
         double idleWas;
-        // heart
+        // heart / shapes
         float heartT = -1, heartCool = 2400;
+        int heartShape = 0;      // 0 cuore, 1 stella, 2 cerchio, 3 spirale
         readonly List<Leaf> heart = new List<Leaf>();
         readonly List<PointF> heartPts = new List<PointF>();
         // the year
@@ -209,8 +210,10 @@ namespace Autumn
             bool season = w.Sky.Season == Season.Autumn || w.Sky.Season == Season.Spring;
             if (heartT < 0 && heartCool <= 0 && season && w.Weather.Precip < 0.05f && !w.Stopping && w.Idle < 30)
             {
+                int shapes = 4;
+                int auto = Math.Min(shapes - 1, Math.Max(0, w.Rng.Next(shapes)));
                 heartCool = w.Rand(3600, 7200);
-                StartHeart(w);
+                StartHeart(w, auto);
             }
             if (heartT < 0) return;
             heartT += dt;
@@ -235,25 +238,53 @@ namespace Autumn
                 // Let go: a soft outward burst.
                 float cx = 0, cy = 0; foreach (var p in heartPts) { cx += p.X; cy += p.Y; } cx /= heartPts.Count; cy /= heartPts.Count;
                 foreach (var l in heart) if (w.Leaves.Contains(l) && !l.Resting) { l.Ix = (l.X - cx) * 3; l.Iy = (l.Y - cy) * 3 - 100 * S; l.Tumbler = true; }
-                w.Journal.Discover(w, "heart");
+                if (heartShape == 0) w.Journal.Discover(w, "heart");
                 if (w.Sound != null) w.Sound.Play("chime", 0.5f, 0);
             }
             if (heartT > gather + hold + 3) { heartT = -1; heart.Clear(); heartPts.Clear(); }
         }
 
-        public void StartHeart(World w)
+        public void StartHeart(World w) { StartHeart(w, 0); }
+
+        public void StartHeart(World w, int shape)
         {
             float S = w.S;
             heart.Clear(); heartPts.Clear();
-            int n = 34;
-            float cx = w.Virt.Left + w.Virt.Width * 0.5f, cy = w.Virt.Top + w.Virt.Height * 0.4f, sc = 9.5f * S;
+            heartShape = shape;
+            int n = shape == 3 ? 40 : 34;
+            Rectangle mon = w.PickMonitor();          // lo schermo dove sta lavorando l'utente
+            float cx = mon.Left + mon.Width * 0.5f, cy = mon.Top + mon.Height * 0.45f, sc = 9.5f * S;
             for (int i = 0; i < n; i++)
             {
-                double t = i / (double)n * Math.PI * 2;
-                double x = 16 * Math.Pow(Math.Sin(t), 3), y = 13 * Math.Cos(t) - 5 * Math.Cos(2 * t) - 2 * Math.Cos(3 * t) - Math.Cos(4 * t);
+                double u = i / (double)n;
+                double t = u * Math.PI * 2;
+                double x, y;
+                switch (shape)
+                {
+                    case 1:   // stella a 5 punte
+                        {
+                            double r = 8.5 + 4.6 * Math.Cos(5 * t);
+                            x = r * Math.Sin(t); y = r * Math.Cos(t);
+                            break;
+                        }
+                    case 2:   // cerchio
+                        x = 10 * Math.Sin(t); y = 10 * Math.Cos(t);
+                        break;
+                    case 3:   // spirale
+                        {
+                            double t2 = u * Math.PI * 2 * 2.4;
+                            double r = 1.2 + 10.5 * u;
+                            x = r * Math.Sin(t2); y = r * Math.Cos(t2);
+                            break;
+                        }
+                    default:  // cuore
+                        x = 16 * Math.Pow(Math.Sin(t), 3);
+                        y = 13 * Math.Cos(t) - 5 * Math.Cos(2 * t) - 2 * Math.Cos(3 * t) - Math.Cos(4 * t);
+                        break;
+                }
                 heartPts.Add(new PointF(cx + (float)x * sc, cy - (float)y * sc));
-                // Leaves swirl in from the upwind edge.
-                var l = w.NewLeaf(w.Wind >= 0 ? w.Virt.Left - w.Rand(20, 300) * S : w.Virt.Right + w.Rand(20, 300) * S, w.Virt.Top + w.Rand(0.05f, 0.7f) * w.Virt.Height);
+                // Leaves swirl in from the upwind edge of the same monitor.
+                var l = w.NewLeaf(w.Wind >= 0 ? mon.Left - w.Rand(20, 300) * S : mon.Right + w.Rand(20, 300) * S, mon.Top + w.Rand(0.05f, 0.7f) * mon.Height);
                 l.NoLandUntil = w.Time + 9;
                 w.Leaves.Add(l);
                 heart.Add(l);
