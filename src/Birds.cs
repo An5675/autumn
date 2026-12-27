@@ -114,7 +114,7 @@ namespace Autumn
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.TranslateTransform(half, half);
                     g.ScaleTransform(size, size);
-                    Color body = C("8A7B66"), breast = C("D9CDB6"), dark = C("2E2A26"), neck = C("26231F"), cheek = C("F2EFE6"), bill = C("E08A28");
+                    Color body = C("8A7B66"), breast = C("D9CDB6"), dark = C("2E2A26"), neck = C("26231F"), bill = C("E08A28");
                     double a = Math.Cos(frame / 6.0 * Math.PI * 2);
                     float span = (float)(0.46 + 0.2 * a), sweep = (float)(0.1 + 0.06 * a);
                     foreach (float side in new[] { -1f, 1f })
