@@ -38,7 +38,21 @@ namespace Autumn
         float PuddleY(World w, Puddle p, out float x)
         {
             x = p.Host.Left + p.RelX;
-            return p.Host.Top - w.HeightAt(p.Host, x + p.Width * 0.5f) + 1.2f * w.S;
+            return p.Host.Top - 0.6f * w.S;      // sul piano del bordo: le foglie posate le stanno sopra
+        }
+
+        // Tratto di bordo effettivamente visibile (non coperto da altre finestre) che contiene x.
+        bool VisibleSpan(World w, WinInfo host, float x, out float x0, out float x1)
+        {
+            x0 = x1 = 0;
+            foreach (var e in w.LedgeList)
+            {
+                if (e.Host != host) continue;
+                if (x < e.X0 || x > e.X1) continue;
+                x0 = e.X0; x1 = e.X1;
+                return true;
+            }
+            return false;
         }
 
         public override void Step(World w, float dt)
@@ -83,27 +97,43 @@ namespace Autumn
                     if (p.Wet <= 0.02f) { puddles.RemoveAt(i); continue; }
                 }
                 float px; float py = PuddleY(w, p, out px);
-                // interazione col mouse: passandoci sopra (o spazzolandola) si increspa e schizza
+                // adatta la pozza al tratto di bordo visibile: se un'altra finestra la copre si accorcia,
+                // se non e' piu' visibile si asciuga in fretta
+                float sx0, sx1;
+                if (!VisibleSpan(w, p.Host, px + p.Width * 0.5f, out sx0, out sx1))
+                {
+                    p.Wet -= dt * 0.5f;
+                    if (p.Wet <= 0.02f) { puddles.RemoveAt(i); continue; }
+                    continue;
+                }
+                float nx0 = Math.Max(px, sx0 + 2 * S);
+                float nx1 = Math.Min(px + p.Width, sx1 - 2 * S);
+                if (nx1 - nx0 < 14 * S) { puddles.RemoveAt(i); continue; }
+                if (nx0 != px || nx1 != px + p.Width) { p.RelX = nx0 - p.Host.Left; p.Width = nx1 - nx0; px = nx0; }
+                // interazione col mouse: passandoci sopra si increspa, schizza e la pozza si disperde
                 p.RippleT -= dt;
                 if (w.HaveCursor && p.Wet > 0.12f)
                 {
                     float cx = px + p.Width * 0.5f;
-                    float rx = Math.Max(8f, p.Width * 0.45f), ry = Math.Max(4f, 4.5f * S);
+                    float rx = Math.Max(8f, p.Width * 0.45f), ry = Math.Max(4f, 4f * S);
                     float dx = (w.CurX - cx) / rx, dy = (w.CurY - py) / ry;
                     if (dx * dx + dy * dy < 1f && w.CurSpeed > 90 * S && p.RippleT <= 0)
                     {
-                        p.RippleT = 0.14f;
-                        AddRipple(w, w.CurX, py, 10 * S + Math.Min(22 * S, w.CurSpeed * 0.02f));
-                        int n = w.CurSpeed > 500 * S ? 4 : 2;
+                        p.RippleT = 0.16f;
+                        AddRipple(w, w.CurX, py, 9 * S + Math.Min(16 * S, w.CurSpeed * 0.012f));
+                        int n = w.CurSpeed > 500 * S ? 3 : (w.CurSpeed > 220 * S ? 2 : 1);
                         for (int k = 0; k < n; k++)
                         {
                             if (drops.Count > 60) break;
                             drops.Add(new Drop
                             {
-                                X = w.CurX + w.Rand(-8, 8) * S, Y = py - 1 * S, Prev = py - 1 * S,
-                                Vy = -w.Rand(70, 170) * S, Vx = w.Rand(-70, 70) * S
+                                X = w.CurX + w.Rand(-6, 6) * S, Y = py - 0.5f * S, Prev = py - 0.5f * S,
+                                Vy = -w.Rand(45, 105) * S, Vx = w.Rand(-45, 45) * S
                             });
                         }
+                        // ogni passata disperde un po' d'acqua: dopo qualche gesto la pozza sparisce
+                        p.Wet = Math.Max(0f, p.Wet - 0.16f);
+                        if (p.Wet <= 0.02f) { puddles.RemoveAt(i); continue; }
                         if (w.Sound != null && w.Chance(0.25f)) w.Sound.Play("plop", 0.05f, PanOf(w, w.CurX));
                     }
                 }
@@ -152,8 +182,8 @@ namespace Autumn
         {
             if (drops.Count > 45) return;
             float x = px + w.Rand(0.3f, 0.7f) * p.Width;
-            float y = p.Host.Top - w.HeightAt(p.Host, x) + 2.2f * w.S;
-            drops.Add(new Drop { X = x, Y = y, Prev = y, Vy = 0, Vx = w.Rand(-6, 6) * w.S });
+            float y = p.Host.Top + 0.5f * w.S;
+            drops.Add(new Drop { X = x, Y = y, Prev = y, Vy = 0, Vx = w.Rand(-4, 4) * w.S });
         }
 
         Pixels PuddleSprite(int wp, int hp)
@@ -168,16 +198,56 @@ namespace Autumn
                 {
                     g.Clear(Color.Transparent);
                     g.SmoothingMode = SmoothingMode.AntiAlias;
-                    using (var br = new LinearGradientBrush(new PointF(0, 0), new PointF(0, hp), Color.FromArgb(205, 136, 168, 210), Color.FromArgb(190, 31, 46, 70)))
-                        g.FillEllipse(br, 0, 0, wp - 0.5f, hp - 0.5f);
-                    using (var br = new SolidBrush(Color.FromArgb(130, 228, 240, 255)))
-                        g.FillEllipse(br, wp * 0.15f, hp * 0.10f, wp * 0.55f, hp * 0.26f);
-                    using (var pen = new Pen(Color.FromArgb(130, 205, 225, 250), 1.3f))
-                        g.DrawArc(pen, 1, 1, wp - 3, hp - 2, 190, 150);
+                    var rng = new Random(wp * 131 + hp * 17);
+                    using (var br = new LinearGradientBrush(new PointF(0, 0), new PointF(0, hp), Color.FromArgb(210, 140, 172, 214), Color.FromArgb(200, 30, 44, 68)))
+                    {
+                        // pozza larga e bassa: ellissi fuse, con il bordo superiore irregolare
+                        int blobs = 4 + Math.Min(5, wp / 40);
+                        for (int k = 0; k < blobs; k++)
+                        {
+                            float bw = wp * (0.28f + 0.22f * (float)rng.NextDouble());
+                            float bh = hp * (0.62f + 0.3f * (float)rng.NextDouble());
+                            float bx = (wp - bw) * k / Math.Max(1, blobs - 1);
+                            float by = hp - bh;
+                            g.FillEllipse(br, bx, by, bw, bh);
+                        }
+                    }
+                    // riflesso chiaro e sottile, solo sulla parte alta
+                    using (var br = new SolidBrush(Color.FromArgb(105, 226, 238, 255)))
+                        g.FillEllipse(br, wp * 0.16f, hp * 0.22f, wp * 0.5f, hp * 0.2f);
                 }
                 p = Pixels.From(b, wp / 2f, hp);
             }
             cache[key] = p;
+            return p;
+        }
+
+        Pixels DropletSprite(float S)
+        {
+            Pixels p;
+            if (cache.TryGetValue("drop", out p)) return p;
+            int w = Math.Max(3, (int)Math.Round(3.2f * S)), h = Math.Max(5, (int)Math.Round(8.5f * S));
+            using (var b = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
+            {
+                using (var g = Graphics.FromImage(b))
+                {
+                    g.Clear(Color.Transparent);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    // goccia a lacrima: punta in alto, pancia in basso
+                    using (var path = new GraphicsPath())
+                    {
+                        path.AddBezier(w * 0.5f, 0, w * 0.95f, h * 0.62f, w * 0.92f, h, w * 0.5f, h);
+                        path.AddBezier(w * 0.5f, h, w * 0.08f, h, w * 0.05f, h * 0.62f, w * 0.5f, 0);
+                        path.CloseFigure();
+                        using (var br = new LinearGradientBrush(new PointF(0, 0), new PointF(0, h), Color.FromArgb(235, 190, 214, 248), Color.FromArgb(250, 240, 248, 255)))
+                            g.FillPath(br, path);
+                    }
+                    using (var br = new SolidBrush(Color.FromArgb(230, 255, 255, 255)))
+                        g.FillEllipse(br, w * 0.28f, h * 0.55f, w * 0.22f, h * 0.2f);
+                }
+                p = Pixels.From(b, w * 0.5f, h);
+            }
+            cache["drop"] = p;
             return p;
         }
 
@@ -192,7 +262,7 @@ namespace Autumn
                 {
                     g.Clear(Color.Transparent);
                     g.SmoothingMode = SmoothingMode.AntiAlias;
-                    using (var pen = new Pen(Color.FromArgb(230, 225, 240, 255), 2.6f))
+                    using (var pen = new Pen(Color.FromArgb(190, 220, 236, 255), 1.5f))
                         g.DrawEllipse(pen, 2, 2, w - 5, h - 5);
                 }
                 p = Pixels.From(b, w / 2f, h / 2f);
@@ -235,13 +305,11 @@ namespace Autumn
             }
             if (drops.Count > 0)
             {
-                var halo = Pixels.Dot(4.6f * S, Color.FromArgb(255, 180, 210, 255), 0.0f);
-                var core = Pixels.Dot(2.3f * S, Color.FromArgb(255, 226, 240, 255), 0.5f);
+                var drop = DropletSprite(S);
                 foreach (var d in drops)
                 {
-                    int dx = (int)Math.Round(d.X - area.Left), dy = (int)Math.Round(d.Y - area.Top);
-                    Blit.Draw(s, halo, (int)Math.Round(dx - halo.Cx), (int)Math.Round(dy - halo.Cy - 2 * S), 90, Light.Full);
-                    Blit.Draw(s, core, (int)Math.Round(dx - core.Cx), (int)Math.Round(dy - core.Cy), 255, Light.Full);
+                    int dx = (int)Math.Round(d.X - area.Left - drop.Cx), dy = (int)Math.Round(d.Y - area.Top - drop.Cy);
+                    Blit.Draw(s, drop, dx, dy, 255, Light.Full);
                 }
             }
         }
