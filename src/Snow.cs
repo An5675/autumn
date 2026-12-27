@@ -101,7 +101,7 @@ namespace Autumn
             Init(w);
             float S = w.S;
             bool snowing = w.Weather.Snowy(w.Sky) && w.Weather.Precip > 0.03f && !w.Stopping;
-            float intensity = snowing ? w.Weather.Precip : 0;
+            float intensity = snowing ? Math.Min(1f, w.Weather.Precip * w.SnowAmount) : 0;
             if (snowing && w.Sky.Season == Season.Winter)
             {
                 int yr = w.Sky.Local.Month >= 7 ? w.Sky.Local.Year : w.Sky.Local.Year - 1;
@@ -155,6 +155,9 @@ namespace Autumn
             var f = new Flake();
             double k = w.Rng.NextDouble();
             f.Kind = k < 0.3 ? 0 : k < 0.62 ? 1 : k < 0.86 ? 2 : k < 0.97 ? 3 : 4;
+            if (w.SnowStyle == 1) f.Kind = Math.Min(f.Kind, 3);                   // tondi
+            else if (w.SnowStyle == 2) f.Kind = w.Chance(0.85f) ? 4 : 2;          // cristalli
+            else if (w.SnowStyle == 3) f.Kind = w.Chance(0.5f) ? 3 : 2;           // solo grossi
             float S = w.S;
             f.Fall = S * (f.Kind == 4 ? w.Rand(32, 48) : 38 + f.Kind * 9 + w.Rand(-6, 10));
             f.Freq = w.Rand(0.25f, 0.8f);
@@ -194,7 +197,7 @@ namespace Autumn
                     float resp = 1f - (float)Math.Exp(-dt * (f.Kind == 4 ? 0.9f : 1.6f));
                     f.Vx += (w.Wind * 0.95f - f.Vx) * resp;
                     f.X += (f.Vx + f.Amp * (float)Math.Sin(f.Phase)) * dt;
-                    f.Y += f.Fall * dt;
+                    f.Y += f.Fall * dt * w.FallScale;
                     f.Angle += f.Spin * dt;
                     Ledge hit; float top;
                     if (w.HitLedge(f.X, f.Prev, f.Y, true, out hit, out top))

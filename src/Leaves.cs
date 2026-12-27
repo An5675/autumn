@@ -196,7 +196,7 @@ namespace Autumn
             l.Phase += 6.2832f * l.Freq * dt;
             float c = (float)Math.Cos(l.Phase);
             float sway = l.SwayAmp * c;
-            float fallV = l.Fall * (0.45f + 1.1f * c * c);
+            float fallV = l.Fall * (0.45f + 1.1f * c * c) * FallScale;
             l.WindVx += (Wind - l.WindVx) * (1f - (float)Math.Exp(-dt * l.Resp));
             float decay = (float)Math.Exp(-dt * 1.5f);
             if (l.Iy < 0) l.Iy += 650f * S * dt;

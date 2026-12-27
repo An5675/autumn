@@ -39,6 +39,9 @@ namespace Autumn
         public ISound Sound;
         public float Time, Wind, Gust;
         public float Density = 1f;
+        // Parametri avanzati (pannello): 1 = comportamento originale.
+        public float WindScale = 1f, FallScale = 1f, RainIntensity = 1f, RainSlant = 1f, SnowAmount = 1f;
+        public int SnowStyle = 0;                 // 0 mista, 1 tondi, 2 cristalli, 3 solo grossi
         public bool Stopping;
         public double Idle;                       // seconds since the person last touched mouse or keyboard
         public bool MouseDown;                    // primary button held (state only; clicks still go to the windows below)
@@ -125,7 +128,7 @@ namespace Autumn
                 Gust = gustAmp * env;
                 if (gustT >= 7f) gustT = -1;
             }
-            Wind = Weather.WindDir * Weather.Wind * S + calm + Gust;
+            Wind = (Weather.WindDir * Weather.Wind * S + calm + Gust) * WindScale;
         }
 
         public static float Smooth(float x) { x = Math.Max(0, Math.Min(1, x)); return x * x * (3 - 2 * x); }

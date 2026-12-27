@@ -31,7 +31,7 @@ namespace Autumn
         {
             float S = w.S;
             bool raining = !w.Weather.Snowy(w.Sky) && w.Weather.Precip > 0.03f && !w.Stopping;
-            float intensity = raining ? w.Weather.Precip : 0;
+            float intensity = raining ? Math.Min(1f, w.Weather.Precip * w.RainIntensity) : 0;
             bool storm = w.Weather.Storminess > 0.4f;
             if (w.Sound != null) w.Sound.Ambience("rain", intensity);
 
@@ -46,7 +46,7 @@ namespace Autumn
                     spawnAcc -= 1;
                     var d = new Drop();
                     d.Vy = speed * w.Rand(0.85f, 1.15f);
-                    d.Vx = w.Wind * 1.15f;
+                    d.Vx = w.Wind * 1.15f * w.RainSlant;
                     d.X = w.Rand(w.Virt.Left - 0.1f * w.Virt.Width, w.Virt.Right + 0.1f * w.Virt.Width) - d.Vx * travel * 0.5f;
                     d.Y = w.Virt.Top - w.Rand(0, 60) * S;
                     d.Prev = d.Y;
@@ -58,7 +58,7 @@ namespace Autumn
             {
                 var d = drops[i];
                 d.Prev = d.Y;
-                d.Vx += (w.Wind * 1.15f - d.Vx) * Math.Min(1, dt * 3);
+                d.Vx += (w.Wind * 1.15f * w.RainSlant - d.Vx) * Math.Min(1, dt * 3);
                 d.X += d.Vx * dt; d.Y += d.Vy * dt;
                 Ledge hit; float top;
                 if (w.HitLedge(d.X, d.Prev, d.Y, true, out hit, out top))

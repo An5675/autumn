@@ -31,10 +31,20 @@ namespace Autumn
         int pending;
         double last, statT, stepMs, paintMs, topT;
         int statFrames;
+        double fpsT; int fpsFrames; double stepAcc, renderAcc; int accFrames;
         bool paused, stopping, locked, restored;
         public int SoundLevel = 1;             // 0 off, 1 quiet, 2 full
+        public bool Fps30;                     // limite 30 fps (pannello)
+        // Valori live per il pannello di stato.
+        public double pFps, pFrameMs, pStepMs, pRenderMs;
+        public string pLastError = "";
         ToolStripMenuItem titleItem, pauseItem, densityItem, endItem;
         ToolStripMenuItem[] seasonItems, weatherItems, timeItems, soundItems, langItems;
+        DiagPanel panel;
+        public World W { get { return world; } }
+        public bool Paused { get { return paused; } }
+        public Audio A { get { return audio; } }
+        public List<Overlay> Overlays { get { return overlays; } }
 
         public App(IntPtr foreground, string id)
         {
@@ -48,6 +58,7 @@ namespace Autumn
             Setup.AddSystems(world);
             audio = new Audio();
             world.Sound = audio;
+            Audio.Log = delegate(string s) { Log(s); };
 
             world.Journal.Path = Path.Combine(dataDir, "almanac.txt");
             world.Journal.Load();
@@ -132,6 +143,7 @@ namespace Autumn
             var alm = new ToolStripMenuItem(Loc.T("Almanac…"), null, delegate { OpenAlmanac(); });
             alm.Font = new Font(alm.Font, FontStyle.Regular);
             menu.Items.Add(alm);
+            menu.Items.Add(new ToolStripMenuItem(Loc.T("Panel…"), null, delegate { OpenPanel(); }));
             menu.Items.Add(new ToolStripSeparator());
 
             var seasons = new ToolStripMenuItem(Loc.T("Season"));
@@ -226,6 +238,13 @@ namespace Autumn
         double powerT;
         Almanac almanac;
 
+        void OpenPanel()
+        {
+            if (panel != null && !panel.IsDisposed) { panel.Activate(); return; }
+            panel = new DiagPanel(this);
+            panel.Show();
+        }
+
         void OpenAlmanac()
         {
             if (almanac != null && !almanac.IsDisposed) { almanac.Activate(); return; }
@@ -263,23 +282,53 @@ namespace Autumn
 
         // ---------------------------------------------------------------- settings and saved state
 
+        static float GetFloat(Dictionary<string, string> x, string k, float def, float min, float max)
+        {
+            string v; float f;
+            if (x.TryGetValue(k, out v) && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out f))
+                return Math.Max(min, Math.Min(max, f));
+            return def;
+        }
+
         void LoadSettings()
         {
             var x = world.Journal.Extra;
             string v;
             if (x.TryGetValue("language", out v) && Loc.IsValid(v)) Loc.Language = v;
             if (x.TryGetValue("sound", out v)) int.TryParse(v, out SoundLevel);
-            if (x.TryGetValue("density", out v)) { float d; if (float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) world.Density = d; }
             if (x.TryGetValue("season", out v)) { int s; if (int.TryParse(v, out s)) world.Sky.SeasonOverride = s; }
+            world.Density = GetFloat(x, "density", 1f, 0.2f, 2.5f);
+            world.FallScale = GetFloat(x, "fall", 1f, 0.3f, 2f);
+            world.WindScale = GetFloat(x, "wind", 1f, 0f, 2.5f);
+            world.RainIntensity = GetFloat(x, "rainI", 1f, 0.2f, 2f);
+            world.RainSlant = GetFloat(x, "rainS", 1f, 0f, 3f);
+            world.SnowAmount = GetFloat(x, "snowA", 1f, 0.2f, 2.5f);
+            if (x.TryGetValue("snowStyle", out v)) { int st; if (int.TryParse(v, out st)) world.SnowStyle = Math.Max(0, Math.Min(3, st)); }
+            if (x.TryGetValue("fps30", out v)) Fps30 = v == "1" || v == "true";
+            audio.VolMaster = GetFloat(x, "volMaster", 1f, 0f, 1.5f);
+            audio.VolRain = GetFloat(x, "volRain", 1f, 0f, 2f);
+            audio.VolWind = GetFloat(x, "volWind", 1f, 0f, 2f);
+            audio.VolCrickets = GetFloat(x, "volCrickets", 1f, 0f, 2f);
         }
 
-        void SaveSettings()
+        public void SaveSettings()
         {
             var x = world.Journal.Extra;
             x["language"] = Loc.Language;
             x["sound"] = SoundLevel.ToString();
-            x["density"] = world.Density.ToString(CultureInfo.InvariantCulture);
             x["season"] = world.Sky.SeasonOverride.ToString();
+            x["density"] = world.Density.ToString("R", CultureInfo.InvariantCulture);
+            x["fall"] = world.FallScale.ToString("R", CultureInfo.InvariantCulture);
+            x["wind"] = world.WindScale.ToString("R", CultureInfo.InvariantCulture);
+            x["rainI"] = world.RainIntensity.ToString("R", CultureInfo.InvariantCulture);
+            x["rainS"] = world.RainSlant.ToString("R", CultureInfo.InvariantCulture);
+            x["snowA"] = world.SnowAmount.ToString("R", CultureInfo.InvariantCulture);
+            x["snowStyle"] = world.SnowStyle.ToString();
+            x["fps30"] = Fps30 ? "1" : "0";
+            x["volMaster"] = audio.VolMaster.ToString("R", CultureInfo.InvariantCulture);
+            x["volRain"] = audio.VolRain.ToString("R", CultureInfo.InvariantCulture);
+            x["volWind"] = audio.VolWind.ToString("R", CultureInfo.InvariantCulture);
+            x["volCrickets"] = audio.VolCrickets.ToString("R", CultureInfo.InvariantCulture);
             world.Journal.Dirty = true;
         }
 
@@ -382,8 +431,8 @@ namespace Autumn
                 else if (sig == 1) Post(BeginEnd);
                 else if (sig == 2) Post(Dump);
                 else if (sig == 3) Post(ReadCommand);
-                // On battery, every other vblank is enough.
-                if (onBattery && (++vblank & 1) == 1) continue;
+                // On battery (or 30 fps cap from the panel), every other vblank is enough.
+                if ((onBattery || Fps30) && (++vblank & 1) == 1) continue;
                 if (Interlocked.CompareExchange(ref pending, 1, 0) == 0 && !Post(frame)) break;
             }
         }
@@ -421,12 +470,19 @@ namespace Autumn
                 foreach (var o in overlays) o.Frame(world, painter, false);
                 double t2 = clock.Elapsed.TotalMilliseconds;
                 stepMs += t1 - t0; paintMs += t2 - t1; statFrames++;
+                stepAcc += t1 - t0; renderAcc += t2 - t1; accFrames++; fpsFrames++;
+                if (now - fpsT >= 1.0)
+                {
+                    pFps = fpsFrames / (now - fpsT);
+                    if (accFrames > 0) { pStepMs = stepAcc / accFrames; pRenderMs = renderAcc / accFrames; pFrameMs = 1000.0 / Math.Max(0.001, pFps); }
+                    fpsT = now; fpsFrames = 0; stepAcc = renderAcc = 0; accFrames = 0;
+                }
                 topT += dt;
                 if (topT > 2) { topT = 0; foreach (var o in overlays) o.KeepOnTop(); }
                 powerT += dt;
                 if (powerT > 10) { powerT = 0; onBattery = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline; }
                 if (world.Journal.Dirty && world.Time % 30 < dt) SaveState();
-                if (now - statT > (now < 120 ? 15 : 600))
+                if (now - statT > (now < 120 ? 15 : 60))
                 {
                     int rest = 0;
                     foreach (var l in world.Leaves) if (l.Resting) rest++;
@@ -434,7 +490,7 @@ namespace Autumn
                     Log(string.Format("fps={0:0.0} step={1:0.00}ms paint+present={2:0.00}ms leaves={3} resting={4} flakes={5} {6} {7} {8:0.0}C sun={9:0.0}",
                         statFrames / (now - statT), stepMs / statFrames, paintMs / statFrames, world.Leaves.Count, rest, snow != null ? snow.Flakes.Count : 0,
                         world.Sky.Season, world.Weather.Kind, world.Sky.Temperature, world.Sky.SunElev) + " | " + Stats.Take(statFrames)
-                        + string.Format(" | audio open={0} opens={1} idle={2:0}s {3}", audio.IsOpen, audio.Opens, world.Idle, audio.LastError));
+                        + string.Format(" | audio open={0} opens={1} idle={2:0}s {3}", audio.IsOpen, audio.Opens, world.Idle, audio.LastError) + audio.Stats());
                     statT = now; stepMs = paintMs = 0; statFrames = 0;
                 }
             }
@@ -444,6 +500,7 @@ namespace Autumn
                 string key = ex.GetType().Name + ex.TargetSite;
                 double nowS = clock.Elapsed.TotalSeconds;
                 if (key != lastErr || nowS - lastErrT > 10) { Log("frame error: " + ex); lastErr = key; lastErrT = nowS; }
+                pLastError = DateTime.Now.ToString("HH:mm:ss ") + ex.GetType().Name + ": " + ex.Message;
             }
             finally { Interlocked.Exchange(ref pending, 0); }
         }

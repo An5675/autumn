@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -15,7 +17,22 @@ namespace Autumn
 
         [StructLayout(LayoutKind.Sequential)]
         struct WAVEFORMATEX { public short wFormatTag, nChannels; public int nSamplesPerSec, nAvgBytesPerSec; public short nBlockAlign, wBitsPerSample, cbSize; }
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct WAVEOUTCAPS
+        {
+            public short wMid, wPid;
+            public int vDriverVersion;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szPname;
+            public int dwFormats;
+            public short wChannels, wReserved1;
+            public int dwSupport;
+        }
         [DllImport("winmm.dll")] static extern int waveOutOpen(out IntPtr hwo, int dev, ref WAVEFORMATEX fmt, IntPtr cb, IntPtr inst, int flags);
+        [DllImport("winmm.dll")] static extern int waveOutGetID(IntPtr hwo, out uint id);
+        [StructLayout(LayoutKind.Sequential)]
+        struct MMTIME { public uint wType, v, rest; }   // 12 byte come in winmm.h (wType + union, allineata a 4)
+        [DllImport("winmm.dll")] static extern int waveOutGetPosition(IntPtr hwo, ref MMTIME t, int size);
+        [DllImport("winmm.dll", CharSet = CharSet.Unicode)] static extern int waveOutGetDevCapsW(UIntPtr id, ref WAVEOUTCAPS caps, int size);
         [DllImport("winmm.dll")] static extern int waveOutPrepareHeader(IntPtr hwo, IntPtr hdr, int size);
         [DllImport("winmm.dll")] static extern int waveOutUnprepareHeader(IntPtr hwo, IntPtr hdr, int size);
         [DllImport("winmm.dll")] static extern int waveOutWrite(IntPtr hwo, IntPtr hdr, int size);
@@ -26,6 +43,8 @@ namespace Autumn
 
         public volatile float Master = 0.35f;     // 0 off, 0.35 quiet, 0.8 full
         public volatile bool Idle;                // person away: fade everything out
+        // Volumi avanzati dal pannello (1 = originale).
+        public volatile float VolMaster = 1f, VolRain = 1f, VolWind = 1f, VolCrickets = 1f;
         readonly object gate = new object();
         readonly List<Voice> voices = new List<Voice>();
         readonly Dictionary<string, Ambient> ambients = new Dictionary<string, Ambient>();
@@ -38,9 +57,21 @@ namespace Autumn
         volatile bool running = true;
         double silentFor;
         float masterNow;
+        bool audibleNow;
         public string LastError = "";
         public bool IsOpen { get { return open; } }
         public int Opens;
+
+        // Diagnostica: quanto il thread audio resta lontano dal giro, buffer esauriti, scritture fallite.
+        public static Action<string> Log;
+        long lastLoop;
+        long maxGap;
+        int gaps, under, wfail, silences, stalls, posFail, quietEvents;
+        long silenceBlocks, stallStart, maxStall, quietBlocks, maxQuiet;
+        uint lastPos;
+        bool stallLogged;
+        bool lastIdle;
+        string devName = "";
 
         public Audio()
         {
@@ -94,6 +125,21 @@ namespace Autumn
             }
             open = true;
             Opens++;
+            if (Log != null)
+            {
+                uint devId;
+                if (waveOutGetID(hwo, out devId) == 0)
+                {
+                    var caps = new WAVEOUTCAPS();
+                    if (waveOutGetDevCapsW((UIntPtr)devId, ref caps, Marshal.SizeOf(typeof(WAVEOUTCAPS))) == 0)
+                    {
+                        devName = caps.szPname;
+                        var caps0 = new WAVEOUTCAPS();
+                        string first = waveOutGetDevCapsW(UIntPtr.Zero, ref caps0, Marshal.SizeOf(typeof(WAVEOUTCAPS))) == 0 ? caps0.szPname : "";
+                        Log("audio device: " + caps.szPname + " | device 0: " + first);
+                    }
+                }
+            }
             return true;
         }
 
@@ -110,19 +156,83 @@ namespace Autumn
         {
             while (running)
             {
+                long nowT = Stopwatch.GetTimestamp();
+                if (lastLoop != 0)
+                {
+                    long gap = nowT - lastLoop;
+                    if (gap > Stopwatch.Frequency / 25)
+                    {
+                        gaps++;
+                        if (gap > maxGap) maxGap = gap;
+                        if (gap > Stopwatch.Frequency / 4 && Log != null) Log("audio gap " + (gap * 1000L / Stopwatch.Frequency) + "ms");
+                    }
+                }
+                lastLoop = nowT;
+                if (Idle != lastIdle) { lastIdle = Idle; if (Log != null) Log("audio idle=" + Idle); }
                 bool audible;
                 lock (gate) audible = voices.Count > 0;
                 foreach (var a in ambients.Values) audible |= a.Level > 0.002f || (a.Target > 0.002f && !Idle && Master > 0.001f);
+                audibleNow = audible;
                 if (audible) silentFor = 0;
                 if (audible && !open) { if (!Open()) { Thread.Sleep(2000); continue; } }
                 if (open)
                 {
+                    // Il device sta davvero consumando i buffer? (posizione waveOut che avanza)
+                    if (audible)
+                    {
+                        var tm = new MMTIME { wType = 2 };   // TIME_SAMPLES
+                        int pq = waveOutGetPosition(hwo, ref tm, 12);
+                        if (pq != 0)
+                        {
+                            posFail++;
+                            if (posFail == 1 && Log != null) Log("audio position query failed: " + pq);
+                        }
+                        else
+                        {
+                            long tPos = Stopwatch.GetTimestamp();
+                            if (tm.v != lastPos)
+                            {
+                                if (stallStart != 0)
+                                {
+                                    long sms = (tPos - stallStart) * 1000L / Stopwatch.Frequency;
+                                    if (sms > maxStall) maxStall = sms;
+                                    if (Log != null && sms > 300) Log("audio resumed after " + sms + "ms without device consumption");
+                                    stalls++; stallStart = 0; stallLogged = false;
+                                }
+                                lastPos = tm.v;
+                            }
+                            else if (stallStart == 0) stallStart = tPos;
+                            else
+                            {
+                                long sms = (tPos - stallStart) * 1000L / Stopwatch.Frequency;
+                                if (sms > 1000 && !stallLogged)
+                                {
+                                    stallLogged = true;
+                                    if (Log != null) Log("audio stalled " + sms + "ms: device not consuming, pos=" + tm.v
+                                        + " master=" + Master.ToString("0.00", CultureInfo.InvariantCulture) + " idle=" + Idle);
+                                }
+                            }
+                        }
+                    }
+                    else { stallStart = 0; stallLogged = false; }
+                    int done = 0;
                     for (int i = 0; i < NBuf; i++)
                         if ((Marshal.ReadInt32(hdr[i], FlagsOffset) & 1) != 0)
                         {
+                            done++;
                             Fill(i);
-                            waveOutWrite(hwo, hdr[i], HdrSize);
+                            int wr = waveOutWrite(hwo, hdr[i], HdrSize);
+                            if (wr != 0)
+                            {
+                                wfail++; LastError = "waveOutWrite " + wr;
+                                if (Log != null) Log("audio write fail " + wr);
+                            }
                         }
+                    if (done == NBuf)
+                    {
+                        under++;
+                        if (Log != null && under <= 20) Log("audio underrun");
+                    }
                     if (!audible) { silentFor += 0.005; if (silentFor > 3) Close(); }
                 }
                 Thread.Sleep(5);
@@ -130,13 +240,24 @@ namespace Autumn
             Close();
         }
 
+        float AmbGain(string name)
+        {
+            switch (name)
+            {
+                case "rain": return VolRain;
+                case "wind": return VolWind;
+                case "crickets": return VolCrickets;
+                default: return 1f;
+            }
+        }
+
         void Fill(int i)
         {
             Array.Clear(L, 0, Block); Array.Clear(R, 0, Block);
-            float target = Idle ? 0 : Master;
+            float target = Idle ? 0 : Master * VolMaster;
             foreach (var a in ambients.Values)
             {
-                float tgt = Idle || Master <= 0.001f ? 0 : a.Target;
+                float tgt = Idle || Master <= 0.001f ? 0 : a.Target * AmbGain(a.Name);
                 a.Level += (tgt - a.Level) * 0.02f;                 // ~1 s glide per block series
                 if (a.Level > 0.002f) a.Render(L, R, Block, a.Level);
                 else a.Level = Math.Max(0, a.Level);
@@ -156,11 +277,49 @@ namespace Autumn
             unsafe
             {
                 short* o = (short*)buf[i];
+                long sum = 0;
                 for (int k = 0; k < Block; k++)
                 {
                     masterNow += (target - masterNow) * 0.0005f;
-                    o[2 * k] = Clip(L[k] * masterNow);
-                    o[2 * k + 1] = Clip(R[k] * masterNow);
+                    short l = Clip(L[k] * masterNow), r = Clip(R[k] * masterNow);
+                    o[2 * k] = l; o[2 * k + 1] = r;
+                    sum += (l < 0 ? -l : l) + (r < 0 ? -r : r);
+                }
+                // Stretch di silenzio nel segnale scritto (anche brevi, indipendentemente da Idle).
+                if (sum < Block * 8)
+                {
+                    quietBlocks++;
+                }
+                else if (quietBlocks > 0)
+                {
+                    long qms = quietBlocks * Block * 1000L / Rate;
+                    if (qms > maxQuiet) maxQuiet = qms;
+                    if (qms > 300 && Log != null)
+                    {
+                        quietEvents++;
+                        float rl = 0, rt = 0; Ambient rn2;
+                        if (ambients.TryGetValue("rain", out rn2)) { rl = rn2.Level; rt = rn2.Target; }
+                        Log("audio quiet " + qms + "ms master=" + Master.ToString("0.00", CultureInfo.InvariantCulture)
+                            + " idle=" + Idle + " audible=" + audibleNow
+                            + " rain=" + rl.ToString("0.000", CultureInfo.InvariantCulture) + "/" + rt.ToString("0.000", CultureInfo.InvariantCulture));
+                    }
+                    quietBlocks = 0;
+                }
+                // Buffer scritto ma muto mentre dovrebbe suonare: il suono si azzera dentro l'app.
+                bool expected = !Idle && Master > 0.001f && audibleNow;
+                if (expected && sum < Block * 4) silenceBlocks++;
+                else
+                {
+                    if (silenceBlocks * Block * 1000 / Rate > 600 && Log != null)
+                    {
+                        silences++;
+                        float rainLvl = 0, rainTgt = 0;
+                        Ambient rn;
+                        if (ambients.TryGetValue("rain", out rn)) { rainLvl = rn.Level; rainTgt = rn.Target; }
+                        Log("audio silent " + (silenceBlocks * Block * 1000 / Rate) + "ms master=" + Master.ToString("0.00", CultureInfo.InvariantCulture)
+                            + " idle=" + Idle + " rain=" + rainLvl.ToString("0.000", CultureInfo.InvariantCulture) + "/" + rainTgt.ToString("0.000", CultureInfo.InvariantCulture));
+                    }
+                    silenceBlocks = 0;
                 }
             }
         }
@@ -170,6 +329,40 @@ namespace Autumn
         {
             float y = x > 0.6f ? 0.6f + (x - 0.6f) / (1 + (x - 0.6f) * 2.5f) : x < -0.6f ? -0.6f + (x + 0.6f) / (1 - (x + 0.6f) * 2.5f) : x;
             return (short)(Math.Max(-1f, Math.Min(1f, y)) * 32000);
+        }
+
+        // Letture per il pannello di stato live.
+        public bool AudibleNow { get { return audibleNow; } }
+        public int Gaps { get { return gaps; } }
+        public double MaxGapMs { get { return maxGap * 1000.0 / Stopwatch.Frequency; } }
+        public int Underruns { get { return under; } }
+        public int WriteFails { get { return wfail; } }
+        public int Silences { get { return silences; } }
+        public int QuietEvents { get { return quietEvents; } }
+        public long MaxQuietMs { get { return maxQuiet; } }
+        public int Stalls { get { return stalls; } }
+        public long MaxStallMs { get { return maxStall; } }
+        public int PosFails { get { return posFail; } }
+        public string DeviceName { get { return devName; } }
+        public int VoiceCount { get { lock (gate) return voices.Count; } }
+        public string Ambient(string name)
+        {
+            Ambient a;
+            if (!ambients.TryGetValue(name, out a)) return "-";
+            return a.Level.ToString("0.000", CultureInfo.InvariantCulture) + "/" + a.Target.ToString("0.000", CultureInfo.InvariantCulture);
+        }
+        public void ResetCounters()
+        {
+            gaps = under = wfail = silences = quietEvents = stalls = posFail = 0;
+            maxGap = maxStall = maxQuiet = 0; quietBlocks = 0; silenceBlocks = 0;
+        }
+
+        public string Stats()
+        {
+            float rl = 0, rt = 0; Ambient ra;
+            if (ambients.TryGetValue("rain", out ra)) { rl = ra.Level; rt = ra.Target; }
+            return string.Format(CultureInfo.InvariantCulture, " gaps={0} maxgap={1:0}ms under={2} wfail={3} silent={4} stalls={5} maxstall={6:0}ms quiet={7} maxquiet={8}ms posfail={9} master={10:0.00} rain={11:0.000}/{12:0.000} audible={13}",
+                gaps, maxGap * 1000.0 / Stopwatch.Frequency, under, wfail, silences, stalls, maxStall, quietEvents, maxQuiet, posFail, masterNow, rl, rt, audibleNow);
         }
 
         public void Dispose()

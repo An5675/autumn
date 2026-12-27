@@ -198,6 +198,8 @@ namespace Autumn
             Add("zh", en, zh); Add("ja", en, ja); Add("ko", en, ko);
         }
 
+        static void RowIt(string en, string it) { Add("it", en, it); }
+
         static void Add(string lang, string en, string t)
         {
             Dictionary<string, string> d;
@@ -425,6 +427,31 @@ namespace Autumn
             Row("The autumn equinox: day and night are equal today.", "L'equinozio d'autunno: oggi giorno e notte durano uguale.", "Equinoccio de otoño: hoy día y noche duran igual.", "Herbstäquinoktium: Tag und Nacht sind heute gleich lang.", "秋分：今天昼夜一样长。", "秋分：今日は昼と夜が同じ長さ。", "추분: 오늘은 낮과 밤이 같습니다.");
             Row("The summer solstice: the longest day of the year.", "Il solstizio d'estate: il giorno più lungo dell'anno.", "Solsticio de verano: el día más largo del año.", "Sommersonnenwende: der längste Tag des Jahres.", "夏至：一年中最长的一天。", "夏至：一年で最も長い日。", "하지: 한 해에서 가장 긴 낮.");
             Row("The winter solstice: the longest night of the year.", "Il solstizio d'inverno: la notte più lunga dell'anno.", "Solsticio de invierno: la noche más larga del año.", "Wintersonnenwende: die längste Nacht des Jahres.", "冬至：一年中最长的夜晚。", "冬至：一年で最も長い夜。", "동지: 한 해에서 가장 긴 밤.");
+            // -------- pannello di stato (italiano; le altre lingue usano l'inglese)
+            RowIt("Panel…", "Pannello…");
+            RowIt("Panel", "Pannello");
+            RowIt("Live state", "Stato in tempo reale");
+            RowIt("Advanced settings", "Impostazioni avanzate");
+            RowIt("Copy state", "Copia stato");
+            RowIt("Copied", "Copiato");
+            RowIt("Reset counters", "Azzera contatori");
+            RowIt("Reset defaults", "Ripristina default");
+            RowIt("Close", "Chiudi");
+            RowIt("Leaf density", "Densità foglie");
+            RowIt("Fall speed", "Velocità caduta");
+            RowIt("Wind strength", "Vento (forza)");
+            RowIt("Rain intensity", "Pioggia intensità");
+            RowIt("Rain slant", "Pioggia inclinazione");
+            RowIt("Snow amount", "Neve quantità");
+            RowIt("Snow style", "Stile neve");
+            RowIt("Mixed", "Mista");
+            RowIt("Dots", "Tondi");
+            RowIt("Crystals", "Cristalli");
+            RowIt("Big only", "Solo grossi");
+            RowIt("Master volume", "Volume generale");
+            RowIt("Rain volume", "Volume pioggia");
+            RowIt("Wind volume", "Volume vento");
+            RowIt("30 fps cap", "Limite 30 fps");
         }
     }
 }

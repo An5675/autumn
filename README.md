@@ -23,6 +23,12 @@ original idea, artwork and simulation goes to its author.
   **Language** in the tray menu (the choice is saved in `almanac.txt`). The first run follows the
   Windows display language. Menu, Almanac, secrets, journal notes and notifications are translated,
   and dates use the chosen language's format. CJK languages use a system CJK font for the Almanac.
+- **Status panel & advanced settings.** **Panel…** in the tray menu opens a small window with live
+  diagnostics (backend, fps/frame timings, leaves, weather/wind, and the whole audio pipeline: device,
+  opens, loop gaps, underruns, write failures, mute stretches, device stalls) with **Copy state** and
+  **Reset counters**, plus live sliders for leaf density, fall speed, wind strength, rain
+  intensity/slant, snow amount/style, master/rain/wind volume and a 30 fps cap. Settings are saved in
+  `almanac.txt`.
 - **Release automation.** A GitHub Actions workflow builds `Autumn.exe` on Windows and attaches it,
   together with `autumn_gpu.dll`, to the release — no PowerShell needed to use it.
 
