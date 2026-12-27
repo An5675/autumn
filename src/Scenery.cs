@@ -20,6 +20,12 @@ namespace Autumn
                 var r = Rectangle.FromLTRB(win.Left - area.Left, win.Top - area.Top, win.Right - area.Left, win.Bottom - area.Top);
                 if (r.IntersectsWith(clip)) list.Add(r);
             }
+            // le icone del desktop restano sempre visibili sopra la scenografia
+            foreach (var ic in w.IconRects)
+            {
+                var r = Rectangle.FromLTRB(ic.Left - area.Left - 2, ic.Top - area.Top - 2, ic.Right - area.Left + 2, ic.Bottom - area.Top + 2);
+                if (r.IntersectsWith(clip)) list.Add(r);
+            }
             return list;
         }
     }
@@ -87,6 +93,7 @@ namespace Autumn
             {
                 using (var g = Graphics.FromImage(b))
                 {
+                    g.Clear(Color.Transparent);
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     var rng = new Random(1234 + variant * 77);
                     int blobs = 9 + variant * 2;
@@ -166,9 +173,9 @@ namespace Autumn
                     Items.Add(new Tree
                     {
                         Mon = i, Side = side,
-                        X = side == 0 ? m.Left + m.Width * w.Rand(0.01f, 0.04f) : m.Right - m.Width * w.Rand(0.01f, 0.04f),
-                        Size = m.Height * w.Rand(0.86f, 0.94f),
-                        Span = m.Width * w.Rand(0.56f, 0.66f),
+                        X = side == 0 ? m.Left : m.Right,
+                        Size = m.Height * w.Rand(0.40f, 0.52f),
+                        Span = m.Width * w.Rand(0.50f, 0.62f),
                         Variant = w.Rng.Next(2), Seed = w.Rng.Next(1000)
                     });
                 }
@@ -193,20 +200,20 @@ namespace Autumn
             return Items[w.Rng.Next(Items.Count)];
         }
 
-        // Ramo curvo: catena di segmenti sempre più sottili; in punta e sui nodi esterni un ciuffo di foglie.
+        // Ramo che scende e si allunga, con foglie distribuite lungo tutta la lunghezza e in punta.
         static void Limb(Graphics g, Random rng, float x, float y, float ang, float len, float wid, int depth,
                          Season season, bool snow, float H)
         {
             int segs = 6;
             float segLen = len / segs;
             float px = x, py = y, a = ang;
-            float curl = -0.22f - (float)rng.NextDouble() * 0.18f;   // i rami si incurvano verso l'alto
+            float curl = 0.18f + (float)rng.NextDouble() * 0.24f;
             for (int i = 0; i < segs; i++)
             {
                 a += curl / segs;
                 float nx = px + (float)Math.Cos(a) * segLen, ny = py + (float)Math.Sin(a) * segLen;
                 float w = Math.Max(1.5f, wid * (1f - 0.55f * i / segs));
-                using (var pen = new Pen(Color.FromArgb(240, 32, 24, 19), w))
+                using (var pen = new Pen(Color.FromArgb(235, 30, 22, 18), w))
                 {
                     pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
                     g.DrawLine(pen, px, py, nx, ny);
@@ -219,119 +226,105 @@ namespace Autumn
                         g.DrawLine(pen, px + ox, py + oy, nx + ox, ny + oy);
                     }
                 px = nx; py = ny;
+                if (rng.NextDouble() < 0.85) Clump(g, rng, px, py, H, season, snow, depth <= 1 ? 0.95f : 0.7f);
             }
-            if (depth <= 0 || len < H * 0.022f)
+            if (depth <= 0 || len < H * 0.09f)
             {
-                Clump(g, rng, px, py, H, season, snow, 1f);
+                Clump(g, rng, px, py, H, season, snow, 1.35f);
                 return;
             }
-            int kids = 2 + rng.Next(2);
+            int kids = 2;
             for (int i = 0; i < kids; i++)
             {
-                float spread = (i - (kids - 1) / 2f) * (0.42f + (float)rng.NextDouble() * 0.3f) + ((float)rng.NextDouble() - 0.5f) * 0.25f;
+                float spread = (i == 0 ? -1f : 1f) * (0.25f + (float)rng.NextDouble() * 0.3f);
                 float a2 = a + spread;
-                if (a2 > 0.25f) a2 = 0.25f;          // nessun ramo che punta in basso
-                if (a2 < -2.95f) a2 = -2.95f;
-                Limb(g, rng, px, py, a2, len * (0.64f + (float)rng.NextDouble() * 0.16f), wid * 0.6f, depth - 1, season, snow, H);
+                if (a2 > 1.62f) a2 = 1.62f;
+                if (a2 < 0.05f) a2 = 0.05f;
+                Limb(g, rng, px, py, a2, len * (0.62f + (float)rng.NextDouble() * 0.16f), wid * 0.6f, depth - 1, season, snow, H);
             }
-            if (depth <= 2) Clump(g, rng, px, py, H, season, snow, 0.6f);
+            Clump(g, rng, px, py, H, season, snow, 0.8f);
         }
 
-        // Ciuffo di foglie / fiori / neve: nuvola densa di piccole ellissi.
+        // Ciuffo di foglie / fiori / neve: nuvola densa a due strati (ombre dietro, luce davanti).
         static void Clump(Graphics g, Random rng, float x, float y, float H, Season season, bool snow, float scale)
         {
             if (season == Season.Winter)
             {
                 if (snow)
-                    for (int i = 0; i < 4; i++)
+                    for (int i = 0; i < 3; i++)
                     {
-                        float ox = ((float)rng.NextDouble() - 0.5f) * H * 0.03f, oy = ((float)rng.NextDouble() - 0.5f) * H * 0.02f;
-                        float r = H * (0.004f + (float)rng.NextDouble() * 0.006f);
+                        float ox = ((float)rng.NextDouble() - 0.5f) * H * 0.05f, oy = ((float)rng.NextDouble() - 0.5f) * H * 0.03f;
+                        float r = H * (0.006f + (float)rng.NextDouble() * 0.009f);
                         using (var br = new SolidBrush(Color.FromArgb(150, 242, 246, 252)))
                             g.FillEllipse(br, x + ox - r, y + oy - r, r * 2.2f, r * 1.6f);
                     }
                 return;
             }
-            int n = (int)((14 + rng.Next(12)) * scale);
-            float spread = H * 0.055f * scale;
-            for (int i = 0; i < n; i++)
+            float spread = H * 0.085f * scale;
+            for (int pass = 0; pass < 2; pass++)
             {
-                double th = rng.NextDouble() * Math.PI * 2, rr = Math.Sqrt(rng.NextDouble()) * spread;
-                float ox = (float)Math.Cos(th) * (float)rr, oy = (float)Math.Sin(th) * (float)rr * 0.8f;
-                float r = H * (0.0045f + (float)rng.NextDouble() * 0.009f);
-                Color c;
-                switch (season)
+                int n = (int)((pass == 0 ? 11 + rng.Next(8) : 16 + rng.Next(11)) * scale);
+                for (int i = 0; i < n; i++)
                 {
-                    case Season.Spring:
-                        c = rng.NextDouble() < 0.45 ? Color.FromArgb(150, 250, 208, 222) : Color.FromArgb(145, 160, 206, 110);
-                        break;
-                    case Season.Summer:
-                        c = Color.FromArgb(150, 54 + rng.Next(38), 118 + rng.Next(44), 48 + rng.Next(28));
-                        break;
-                    default:
-                        {
-                            double t = rng.NextDouble();
-                            c = t < 0.38 ? Color.FromArgb(165, 214, 88, 30) : t < 0.7 ? Color.FromArgb(165, 238, 162, 40) : t < 0.88 ? Color.FromArgb(165, 186, 52, 36) : Color.FromArgb(165, 244, 208, 62);
-                            break;
-                        }
+                    double th = rng.NextDouble() * Math.PI * 2, rr = Math.Sqrt(rng.NextDouble()) * spread * (pass == 0 ? 1f : 0.85f);
+                    float ox = (float)Math.Cos(th) * (float)rr, oy = (float)Math.Sin(th) * (float)rr * 0.8f + (pass == 0 ? H * 0.008f : 0f);
+                    float r = H * (pass == 0 ? 0.0085f + (float)rng.NextDouble() * 0.008f : 0.0055f + (float)rng.NextDouble() * 0.007f);
+                    Color c = LeafColor(rng, season);
+                    if (pass == 0) c = Color.FromArgb(c.A, (int)(c.R * 0.62), (int)(c.G * 0.62), (int)(c.B * 0.62));
+                    float hh = r * (0.55f + (float)rng.NextDouble() * 0.5f);
+                    using (var br = new SolidBrush(c)) g.FillEllipse(br, x + ox - r, y + oy - hh, r * 2f, hh * 2f);
                 }
-                using (var br = new SolidBrush(c)) g.FillEllipse(br, x + ox - r, y + oy - r, r * 2, r * 1.8f);
+            }
+        }
+
+        static Color LeafColor(Random rng, Season season)
+        {
+            switch (season)
+            {
+                case Season.Spring:
+                    return rng.NextDouble() < 0.42 ? Color.FromArgb(190, 252, 214, 228) : Color.FromArgb(185, 158, 206, 110);
+                case Season.Summer:
+                    return Color.FromArgb(190, 50 + rng.Next(40), 116 + rng.Next(46), 46 + rng.Next(28));
+                default:
+                    {
+                        double t = rng.NextDouble();
+                        return t < 0.36 ? Color.FromArgb(200, 212, 88, 28) : t < 0.68 ? Color.FromArgb(200, 240, 166, 40) : t < 0.86 ? Color.FromArgb(200, 186, 52, 34) : Color.FromArgb(200, 248, 212, 66);
+                    }
             }
         }
 
         Pixels Sprite(int variant, int side, Season season, int hPx, int spanPx, bool snow)
         {
-            string key = "bigtree2" + variant + ":" + side + ":" + (int)season + ":" + hPx + ":" + spanPx + (snow ? "s" : "");
+            string key = "bigtree3" + variant + ":" + side + ":" + (int)season + ":" + hPx + ":" + spanPx + (snow ? "s" : "");
             Pixels p;
             if (cache.TryGetValue(key, out p)) return p;
             if (cache.Count > 6) cache.Clear();
-            int W = Math.Max(200, spanPx), H = Math.Max(200, hPx);
-            float baseX = W * 0.07f;
+            int W = Math.Max(200, spanPx), H = Math.Max(160, hPx);
+            float baseX = 0f;      // l'ancora è il bordo sinistro (o destro, specchiato)
             using (var b = new Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
             {
                 using (var g = Graphics.FromImage(b))
                 {
+                    g.Clear(Color.Transparent);
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     var rng = new Random(41 + variant * 173);
-                    // tronco: largo alla base, si assottiglia salendo, leggermente curvo
-                    float lean = W * (0.03f + (float)(rng.NextDouble() - 0.3) * 0.04f);
-                    int segs = 24;
-                    float px = baseX, py = H;
-                    using (var brTrunk = new LinearGradientBrush(new PointF(baseX, 0), new PointF(baseX + H * 0.05f, 0), Color.FromArgb(244, 26, 19, 15), Color.FromArgb(244, 58, 43, 32)))
-                    {
-                        for (int i = 1; i <= segs; i++)
-                        {
-                            float t = i / (float)segs;
-                            float nx = baseX + lean * t * t;
-                            float ny = H - t * H * 0.96f;
-                            float w0 = H * (0.075f - 0.055f * ((i - 1) / (float)segs));
-                            float w1 = H * (0.075f - 0.055f * t);
-                            g.FillPolygon(brTrunk, new[]
-                            {
-                                new PointF(px - w0 * 0.5f, py), new PointF(px + w0 * 0.5f, py),
-                                new PointF(nx + w1 * 0.5f, ny), new PointF(nx - w1 * 0.5f, ny)
-                            });
-                            px = nx; py = ny;
-                        }
-                    }
-                    // rami principali: nascono dal tronco nella metà alta e si allargano verso l'interno
-                    int limbs = 4 + rng.Next(2);
+                    // l'albero è tutto fuori dall'inquadratura (sopra): entrano dall'alto molti rami
+                    // pendenti, distribuiti lungo il bordo, con foglie lungo tutto il ramo.
+                    int limbs = 8;
                     for (int i = 0; i < limbs; i++)
                     {
-                        float t = 0.42f + 0.5f * i / (float)(limbs - 1) + ((float)rng.NextDouble() - 0.5f) * 0.05f;
-                        float by = H - t * H * 0.96f;
-                        float bx = baseX + lean * t * t;
-                        float ang = -(0.12f + 0.85f * (i / (float)(limbs - 1))) - (float)rng.NextDouble() * 0.15f;   // da quasi orizzontale a 60° in su
-                        float len = W * (0.30f + 0.16f * (float)rng.NextDouble()) * (i >= limbs - 2 ? 1.1f : 0.85f);
-                        float wid = H * (0.022f - 0.008f * t);
-                        Limb(g, rng, bx, by, ang, len, wid, 4, season, snow, H);
+                        float bx = W * (0.01f + 0.58f * i / (float)(limbs - 1) + (float)rng.NextDouble() * 0.03f);
+                        float ang = 0.35f + 0.95f * (float)rng.NextDouble();
+                        float len = H * (0.32f + 0.2f * (float)rng.NextDouble());
+                        float wid = H * (0.034f - 0.014f * i / (float)(limbs - 1));
+                        Limb(g, rng, bx, -H * 0.03f, ang, len, wid, 3, season, snow, H);
                     }
-                    // ramo basso che sporge sullo schermo
-                    Limb(g, rng, baseX + lean * 0.25f, H * 0.62f, -0.1f, W * 0.26f, H * 0.014f, 3, season, snow, H);
+                    // due rami lunghi e tesi verso il centro schermo
+                    for (int i = 0; i < 2; i++)
+                        Limb(g, rng, W * (0.02f + 0.1f * i), -H * 0.02f, 0.3f + 0.18f * (float)rng.NextDouble(), W * (0.3f + 0.14f * (float)rng.NextDouble()), H * 0.026f, 4, season, snow, H);
                 }
                 if (side == 1) b.RotateFlip(RotateFlipType.RotateNoneFlipX);
-                float cx = side == 0 ? baseX : W - baseX;
-                p = Pixels.From(b, cx, H);
+                p = Pixels.From(b, side == 0 ? 0f : (float)W, 0f);   // lato destro: ancorato al bordo destro
             }
             cache[key] = p;
             return p;
@@ -349,12 +342,13 @@ namespace Autumn
                 if (t.Mon >= mons.Count) continue;
                 var m = mons[t.Mon];
                 if (t.X < area.Left - t.Span || t.X > area.Right + t.Span) continue;
+                if (m.Top > area.Bottom || m.Top + t.Size < area.Top) continue;
                 int hPx = Math.Max(200, ((int)Math.Round(t.Size) / 32) * 32);
                 int spanPx = Math.Max(200, ((int)Math.Round(t.Span) / 32) * 32);
                 var sp = Sprite(t.Variant, t.Side, se, hPx, spanPx, snow);
                 float sway = (float)Math.Sin(w.Time * 0.5f + t.Seed) * (1.5f + Math.Min(5f, Math.Abs(w.Wind) / (160f * w.S)));
                 int dx = (int)Math.Round(t.X + sway * w.S - sp.Cx - area.Left);
-                int dy = (int)(m.Bottom - sp.Cy - area.Top);
+                int dy = (int)(m.Top - sp.Cy - area.Top);
                 var r = Blit.DrawClippedSpan(s, sp, dx, dy, 256, w.Sky.Light, hidden);
                 if (!r.IsEmpty) drawn.Add(r);
             }
@@ -392,8 +386,8 @@ namespace Autumn
                         float dirIn = t.Side == 0 ? 1f : -1f;
                         var a = new Acorn
                         {
-                            X = t.X + dirIn * w.Rand(0.18f, 0.78f) * t.Span,
-                            Y = m.Bottom - t.Size * w.Rand(0.5f, 0.88f),
+                            X = t.X + dirIn * w.Rand(0.04f, 0.5f) * t.Span,
+                            Y = m.Top + t.Size * w.Rand(0.25f, 0.85f),
                             Size = w.Rand(7f, 10f) * S,
                             Spin = w.Rand(-6, 6), Angle = w.Rand(0, 6.28f)
                         };
@@ -438,6 +432,7 @@ namespace Autumn
             {
                 using (var g = Graphics.FromImage(b))
                 {
+                    g.Clear(Color.Transparent);
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.TranslateTransform(h / 2f, h / 2f);
                     g.ScaleTransform(size, size);
@@ -557,6 +552,7 @@ namespace Autumn
             {
                 using (var g = Graphics.FromImage(b))
                 {
+                    g.Clear(Color.Transparent);
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.TranslateTransform(half, half);
                     g.ScaleTransform(size, size);
