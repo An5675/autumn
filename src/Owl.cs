@@ -18,6 +18,8 @@ namespace Autumn
         float hootT, arriveT, spawnT = 20f, cool;
         bool tonight, wasNight;
         int chases;
+        Rectangle mon;          // monitor dell'angolo attuale
+        float minY;             // l'angolo non scende sopra questo (il gufo deve restare in schermo)
 
         public Owl() { Layer = 45; }
 
@@ -34,40 +36,50 @@ namespace Autumn
             return Math.Max(-1f, Math.Min(1f, (px - (w.Virt.Left + half)) / half));
         }
 
-        bool PickCorner(World w, float avoidX, float avoidY, out WinInfo h, out int c, out float cx, out float cy)
+        static bool MonitorOf(World w, WinInfo win, out Rectangle m)
         {
+            foreach (var mm in w.Monitors)
+                if (win.Left >= mm.Left && win.Left < mm.Right && win.Top >= mm.Top - 8 && win.Top < mm.Bottom) { m = mm; return true; }
+            m = new Rectangle();
+            return false;
+        }
+
+        bool PickCorner(World w, float avoidX, float avoidY, out WinInfo h, out int c, out float cx, out float cy, out Rectangle outMon)
+        {
+            h = null; c = 0; cx = 0; cy = 0; outMon = new Rectangle();
             var cands = new List<WinInfo>();
             foreach (var win in w.Wins)
             {
                 if (win.IsGround || win.IsTaskbar) continue;
                 if (win.Right - win.Left < 120 * w.S || win.Bottom - win.Top < 90 * w.S) continue;
-                // l'angolo in alto deve stare dentro lo schermo (il gufo ci sta sopra, alto ~48 px)
-                bool ok = false;
-                foreach (var m in w.Monitors)
-                {
-                    if (win.Left >= m.Left && win.Right <= m.Right && win.Top >= m.Top + 80 * w.S && win.Top < m.Bottom - 120 * w.S && win.Top > m.Top) { ok = true; break; }
-                }
-                if (ok) cands.Add(win);
+                Rectangle m;
+                if (!MonitorOf(w, win, out m)) continue;
+                if (win.Top < m.Top - 4 || win.Top > m.Bottom - 120 * w.S) continue;
+                cands.Add(win);
             }
-            for (int tries = 0; tries < 14 && cands.Count > 0; tries++)
+            for (int tries = 0; tries < 16 && cands.Count > 0; tries++)
             {
                 var win = cands[w.Rng.Next(cands.Count)];
+                Rectangle m; MonitorOf(w, win, out m);
                 int k = w.Rng.Next(2);
+                // angolo sinistro o destro, tenuto dentro il monitor (anche per finestre massimizzate
+                // o a cavallo dei due schermi) e abbastanza in basso da tenere il gufo in vista
                 float px = k == 0 ? win.Left + 8 * w.S : win.Right - 8 * w.S;
-                float py = win.Top - 1;
+                px = Math.Max(m.Left + 16 * w.S, Math.Min(m.Right - 16 * w.S, px));
+                float py = Math.Max(win.Top, m.Top + 50 * w.S) - 1;
                 float ax = px - avoidX, ay = py - avoidY;
-                if (avoidX > -1e6f && ax * ax + ay * ay < (320 * w.S) * (320 * w.S)) continue;
-                h = win; c = k; cx = px; cy = py;
+                if (avoidX > -1e6f && ax * ax + ay * ay < (300 * w.S) * (300 * w.S)) continue;
+                h = win; c = k; cx = px; cy = py; outMon = m;
                 return true;
             }
-            h = null; c = 0; cx = 0; cy = 0; return false;
+            return false;
         }
 
         public override void Step(World w, float dt)
         {
             float S = w.S;
             bool night = Night(w);
-            if (night && !wasNight) { tonight = w.Chance(0.85f); spawnT = w.Rand(6f, 45f); chases = 0; }
+            if (night && !wasNight) { tonight = w.Chance(0.9f); spawnT = w.Rand(5f, 35f); chases = 0; }
             wasNight = night;
             if (!night) { state = 0; return; }
             if (state == 0)
@@ -76,13 +88,14 @@ namespace Autumn
                 spawnT -= dt; cool -= dt;
                 if (spawnT <= 0 && cool <= 0)
                 {
-                    WinInfo h; int c; float cx, cy;
-                    if (PickCorner(w, -1e6f, -1e6f, out h, out c, out cx, out cy))
+                    WinInfo h; int c; float cx, cy; Rectangle mm;
+                    if (PickCorner(w, -1e6f, -1e6f, out h, out c, out cx, out cy, out mm))
                     {
-                        host = h; corner = c; x = cx; y = cy; state = 1; t = 0; arriveT = 0; hootT = w.Rand(6f, 20f);
+                        host = h; corner = c; x = cx; y = cy; mon = mm; minY = mm.Top + 50 * S;
+                        state = 1; t = 0; arriveT = 0; hootT = w.Rand(6f, 20f);
                         if (w.Sound != null) w.Sound.Play("owl", 0.45f, Pan(w, x));
                     }
-                    else spawnT = 5f;
+                    else spawnT = 2f;
                 }
                 return;
             }
@@ -91,7 +104,8 @@ namespace Autumn
                 t += dt; arriveT += dt;
                 if (host == null || (!host.IsGround && !w.Alive(host)) || host.IsTaskbar) { state = 0; spawnT = w.Rand(20, 60); return; }
                 float hx = corner == 0 ? host.Left + 8 * S : host.Right - 8 * S;
-                float hy = host.Top - 1;
+                if (mon.Width > 0) hx = Math.Max(mon.Left + 16 * S, Math.Min(mon.Right - 16 * S, hx));
+                float hy = Math.Max(host.Top, minY) - 1;
                 bool moved = Math.Abs(hx - x) > 40 * S || Math.Abs(hy - y) > 40 * S;
                 float dx = w.CurX - x, dy = w.CurY - y;
                 bool chased = w.HaveCursor && arriveT > 0.8f && dx * dx + dy * dy < (85 * S) * (85 * S);
@@ -99,13 +113,15 @@ namespace Autumn
                 {
                     if (chased && w.Sound != null) w.Sound.Play("owl", 0.5f, Pan(w, x));
                     if (chased) { w.Journal.Count("owls", 1); chases++; }
-                    if (chases > 4 || !PickCorner(w, x, y, out toHost, out toCorner, out toX, out toY))
+                    Rectangle toMon;
+                    if (chases > 4 || !PickCorner(w, x, y, out toHost, out toCorner, out toX, out toY, out toMon))
                     {
                         state = 0; spawnT = w.Rand(90, 240); tonight = false;
                         if (w.Sound != null) w.Sound.Play("whoosh", 0.22f, Pan(w, x));
                         return;
                     }
                     fromX = x; fromY = y;
+                    mon = toMon; minY = toMon.Top + 50 * S;
                     float dist = (float)Math.Sqrt((toX - fromX) * (toX - fromX) + (toY - fromY) * (toY - fromY));
                     flyDur = Math.Max(0.6f, dist / (520 * S) + 0.35f);
                     flyT = 0; state = 2; t = 0;
