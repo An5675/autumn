@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.Collections.Generic;
 
 namespace Autumn
@@ -37,6 +38,64 @@ namespace Autumn
         // Top-level windows, topmost first. Implementations reuse WinInfo objects per handle.
         List<WinInfo> Snapshot(float dt);
         List<Native.RECT> Monitors();
+    }
+
+    // Rettangoli delle icone del desktop (per posarci uccelli e farfalle): legge il SysListView32
+    // sotto SHELLDLL_DefView con LVM_GETITEMRECT via memoria nel processo di Explorer.
+    static class DesktopIcons
+    {
+        public static List<Rectangle> Rects()
+        {
+            var res = new List<Rectangle>();
+            try
+            {
+                IntPtr lv = FindList();
+                if (lv == IntPtr.Zero) return res;
+                uint pid;
+                Native.GetWindowThreadProcessId(lv, out pid);
+                IntPtr hp = Native.OpenProcess(0x0008 | 0x0010 | 0x0020, false, (int)pid);
+                if (hp == IntPtr.Zero) return res;
+                IntPtr mem = Native.VirtualAllocEx(hp, IntPtr.Zero, (IntPtr)16, 0x3000, 0x04);
+                if (mem == IntPtr.Zero) { Native.CloseHandle(hp); return res; }
+                int n = (int)Native.SendMessageW(lv, 0x1004, IntPtr.Zero, IntPtr.Zero);
+                var origin = new Native.POINT(); Native.ClientToScreen(lv, ref origin);
+                for (int i = 0; i < Math.Min(n, 400); i++)
+                {
+                    Native.RECT r; IntPtr got;
+                    if (Native.SendMessageW(lv, 0x100E, (IntPtr)i, mem) == IntPtr.Zero) continue;
+                    if (!Native.ReadProcessMemory(hp, mem, out r, (IntPtr)16, out got)) continue;
+                    int w = r.Right - r.Left, h = r.Bottom - r.Top;
+                    if (w <= 0 || h <= 0 || w > 260 || h > 260) continue;
+                    res.Add(new Rectangle(origin.X + r.Left, origin.Y + r.Top, w, h));
+                }
+                Native.VirtualFreeEx(hp, mem, IntPtr.Zero, 0x8000);
+                Native.CloseHandle(hp);
+            }
+            catch (Exception) { }
+            return res;
+        }
+
+        static IntPtr FindList()
+        {
+            IntPtr prog = Native.FindWindowW("Progman", null);
+            IntPtr lv = ListUnder(prog);
+            if (lv != IntPtr.Zero) return lv;
+            IntPtr w = IntPtr.Zero;
+            while ((w = Native.FindWindowExW(IntPtr.Zero, w, "WorkerW", null)) != IntPtr.Zero)
+            {
+                lv = ListUnder(w);
+                if (lv != IntPtr.Zero) return lv;
+            }
+            return IntPtr.Zero;
+        }
+
+        static IntPtr ListUnder(IntPtr parent)
+        {
+            if (parent == IntPtr.Zero) return IntPtr.Zero;
+            IntPtr dv = Native.FindWindowExW(parent, IntPtr.Zero, "SHELLDLL_DefView", null);
+            if (dv == IntPtr.Zero) return IntPtr.Zero;
+            return Native.FindWindowExW(dv, IntPtr.Zero, "SysListView32", null);
+        }
     }
 
     class DesktopWindows : IWindowSource

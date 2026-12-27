@@ -99,34 +99,53 @@ namespace Autumn
 
         static Color C(string hex) { return LeafLook.Hex(hex); }
 
-        // Goose silhouette seen from below-ish, flap frame 0..5.
+        // Goose seen from below-ish, flap frame 0..5: grey-brown body, paler breast, black neck
+        // with white cheek, orange bill, dark wing tips.
         public static Pixels Goose(int frame, float size)
         {
-            string key = "goose:" + frame + ":" + (int)size;
+            string key = "goose2:" + frame + ":" + (int)size;
             Pixels p;
             if (cache.TryGetValue(key, out p)) return p;
             int half = (int)Math.Ceiling(size * 0.8f) + 2;
             using (var b = new Bitmap(half * 2, half * 2, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
             {
                 using (var g = Graphics.FromImage(b))
-                using (var br = new SolidBrush(Color.FromArgb(235, 38, 40, 44)))
-                using (var pen = new Pen(Color.FromArgb(235, 38, 40, 44), 0.06f))
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.TranslateTransform(half, half);
                     g.ScaleTransform(size, size);
-                    // Seen from below: body and outstretched neck along the flight line, both wings
-                    // spread across it, their span breathing with the wingbeat.
-                    g.FillEllipse(br, -0.28f, -0.075f, 0.5f, 0.15f);                   // body
-                    pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
-                    g.DrawLine(pen, 0.18f, 0f, 0.46f, 0f);                             // neck
-                    g.FillEllipse(br, 0.43f, -0.045f, 0.13f, 0.09f);                   // head
-                    g.FillPolygon(br, new[] { new PointF(-0.28f, -0.04f), new PointF(-0.4f, 0f), new PointF(-0.28f, 0.04f) });
+                    Color body = C("8A7B66"), breast = C("D9CDB6"), dark = C("2E2A26"), neck = C("26231F"), cheek = C("F2EFE6"), bill = C("E08A28");
                     double a = Math.Cos(frame / 6.0 * Math.PI * 2);
                     float span = (float)(0.46 + 0.2 * a), sweep = (float)(0.1 + 0.06 * a);
                     foreach (float side in new[] { -1f, 1f })
-                        g.FillPolygon(br, new[] { new PointF(0.1f, side * 0.05f), new PointF(0.02f, side * span * 0.55f), new PointF(-0.06f - sweep, side * span),
-                                                  new PointF(-0.1f - sweep, side * span * 0.96f), new PointF(-0.12f, side * span * 0.45f), new PointF(-0.12f, side * 0.05f) });
+                    {
+                        // wing: outer primaries dark, coverts body-coloured
+                        using (var br = new SolidBrush(dark))
+                            g.FillPolygon(br, new[] { new PointF(0.02f, side * span * 0.52f), new PointF(-0.06f - sweep, side * span),
+                                                      new PointF(-0.14f - sweep, side * span * 0.93f), new PointF(-0.1f, side * span * 0.4f) });
+                        using (var br = new LinearGradientBrush(new PointF(0, side * 0.05f), new PointF(0, side * span * 0.55f), body, breast))
+                            g.FillPolygon(br, new[] { new PointF(0.1f, side * 0.05f), new PointF(0.02f, side * span * 0.55f),
+                                                      new PointF(-0.12f, side * span * 0.45f), new PointF(-0.12f, side * 0.05f) });
+                    }
+                    using (var br = new LinearGradientBrush(new PointF(0, -0.075f), new PointF(0, 0.075f), body, breast))
+                        g.FillEllipse(br, -0.28f, -0.075f, 0.5f, 0.15f);                         // body
+                    using (var br = new SolidBrush(dark))
+                        g.FillPolygon(br, new[] { new PointF(-0.26f, -0.04f), new PointF(-0.4f, 0f), new PointF(-0.26f, 0.04f) });  // tail
+                    using (var pen = new Pen(neck, 0.075f))
+                    {
+                        pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
+                        g.DrawLine(pen, 0.2f, 0f, 0.44f, 0f);                                    // neck
+                    }
+                    using (var br = new SolidBrush(Color.FromArgb(235, 242, 239, 230)))
+                        g.FillEllipse(br, 0.36f, 0.012f, 0.1f, 0.045f);                          // cheek patch
+                    using (var br = new SolidBrush(Color.FromArgb(240, 248, 246, 236)))
+                        g.FillPie(br, 0.365f, -0.04f, 0.085f, 0.08f, 200, 140);
+                    using (var br = new SolidBrush(Color.FromArgb(235, 248, 246, 236)))
+                        g.FillEllipse(br, 0.43f, -0.04f, 0.115f, 0.08f);                         // head
+                    using (var br = new SolidBrush(bill))
+                        g.FillPolygon(br, new[] { new PointF(0.53f, -0.018f), new PointF(0.64f, 0f), new PointF(0.53f, 0.022f) });  // bill
+                    using (var br = new SolidBrush(Color.FromArgb(255, 20, 16, 12)))
+                        g.FillEllipse(br, 0.515f, -0.022f, 0.022f, 0.022f);                      // eye
                 }
                 p = Pixels.From(b, half, half);
             }
@@ -144,9 +163,10 @@ namespace Autumn
             public float X, Y, Vx, Vy, Flap, Size, T, NextAct, Stay, HopT, HopFrom, HopTo, PeckT;
             public bool FaceLeft, Trusted;
             public WinInfo Host; public float RelX, TargetX, Trust;
+            public int IconIdx = -1; public Rectangle Icon;
         }
         readonly List<Bird> birds = new List<Bird>();
-        float nextT = 45;
+        float nextT = 3, targetT; int target = 4;
 
         public Birds() { Layer = 42; }
 
@@ -161,13 +181,13 @@ namespace Autumn
             float S = w.S;
             if (Welcome(w))
             {
+                targetT -= dt;
+                if (targetT <= 0) { targetT = w.Rand(45, 110); target = 3 + w.Rng.Next(8); }   // 3..10 insieme
                 nextT -= dt * (w.Sky.Lapsing ? 10 : 1);
-                if (nextT <= 0)
+                if (nextT <= 0 && birds.Count < target)
                 {
-                    bool dawn = w.Sky.Hour < 10;
-                    nextT = w.Rand(dawn ? 90 : 200, dawn ? 300 : 600);
-                    int n = w.Chance(0.3f) ? 2 + w.Rng.Next(2) : 1;
-                    for (int k = 0; k < n; k++) Arrive(w, k * 0.6f);
+                    nextT = w.Rand(2.5f, 9f);
+                    Arrive(w, 0);
                 }
             }
             for (int i = birds.Count - 1; i >= 0; i--)
@@ -190,14 +210,24 @@ namespace Autumn
         void Arrive(World w, float delay)
         {
             float S = w.S;
-            // Choose somewhere to land: a visible stretch of ledge, windows preferred over the taskbar.
-            var options = new List<Ledge>();
-            foreach (var e in w.LedgeList) if (e.X1 - e.X0 > 60 * S && !e.Host.IsGround) options.Add(e);
-            if (options.Count == 0) return;
-            Ledge pick = options[w.Rng.Next(options.Count)];
-            foreach (var e in options) if (!e.Host.IsTaskbar && w.Chance(0.5f)) pick = e;
-            var b = new Bird { Species = w.Rng.Next(3), Size = w.Rand(22, 27) * S, Host = pick.Host };
-            b.TargetX = w.Rand(pick.X0 + 20 * S, pick.X1 - 20 * S);
+            // Su cosa posarsi: un'icona del desktop, oppure un bordo finestra (finestre preferite alla taskbar).
+            Bird b = null;
+            if (w.IconRects.Count > 0 && w.Chance(0.45f))
+            {
+                int idx = w.Rng.Next(w.IconRects.Count);
+                b = new Bird { Species = w.Rng.Next(3), Size = w.Rand(22, 27) * S, Host = null, IconIdx = idx, Icon = w.IconRects[idx] };
+                b.TargetX = b.Icon.Left + b.Icon.Width / 2 + w.Rand(-6, 6) * S;
+            }
+            else
+            {
+                var options = new List<Ledge>();
+                foreach (var e in w.LedgeList) if (e.X1 - e.X0 > 60 * S && !e.Host.IsGround) options.Add(e);
+                if (options.Count == 0) return;
+                Ledge pick = options[w.Rng.Next(options.Count)];
+                foreach (var e in options) if (!e.Host.IsTaskbar && w.Chance(0.5f)) pick = e;
+                b = new Bird { Species = w.Rng.Next(3), Size = w.Rand(22, 27) * S, Host = pick.Host };
+                b.TargetX = w.Rand(pick.X0 + 20 * S, pick.X1 - 20 * S);
+            }
             bool fromLeft = b.TargetX > (w.Virt.Left + w.Virt.Right) / 2 ? w.Chance(0.3f) : w.Chance(0.7f);
             b.X = fromLeft ? w.Virt.Left - 40 * S - delay * 90 * S : w.Virt.Right + 40 * S + delay * 90 * S;
             b.Y = w.Virt.Top + w.Rand(0.05f, 0.4f) * w.Virt.Height;
@@ -210,8 +240,13 @@ namespace Autumn
         void FlyIn(World w, Bird b, float dt)
         {
             float S = w.S;
-            if (!w.Alive(b.Host) || !b.Host.CanHold) { b.State = 2; return; }
-            float tx = b.TargetX + (b.Host.Left - 0), ty = b.Host.Top - w.HeightAt(b.Host, b.TargetX) - 1;
+            float tx, ty;
+            if (b.IconIdx >= 0) { tx = b.TargetX; ty = b.Icon.Top - 2 * S; }
+            else
+            {
+                if (!w.Alive(b.Host) || !b.Host.CanHold) { b.State = 2; return; }
+                tx = b.TargetX; ty = b.Host.Top - w.HeightAt(b.Host, b.TargetX) - 1;
+            }
             float dx = tx - b.X, dy = ty - b.Y, d = (float)Math.Sqrt(dx * dx + dy * dy) + 0.01f;
             float speed = Math.Min(320 * S, d * 2.2f + 40 * S);
             float k = 1f - (float)Math.Exp(-dt * 3);
@@ -223,7 +258,8 @@ namespace Autumn
             b.Flap += dt * (d < 120 * S ? 16 : ((int)(b.T * 1.3f) % 3 == 0 ? 2 : 13));
             if (d < 5 * S)
             {
-                b.State = 1; b.RelX = b.TargetX - b.Host.Left; b.T = 0; b.NextAct = w.Rand(0.6f, 2f);
+                b.State = 1; b.T = 0; b.NextAct = w.Rand(0.6f, 2f);
+                b.RelX = b.IconIdx >= 0 ? b.TargetX - (b.Icon.Left + b.Icon.Width / 2) : b.TargetX - b.Host.Left;
                 if (w.Sound != null && w.Chance(0.5f)) w.Sound.Play("bird", 0.5f, Pan(w, b.X));
             }
         }
@@ -231,8 +267,11 @@ namespace Autumn
         void Perch(World w, Bird b, float dt)
         {
             float S = w.S;
-            var h = b.Host;
-            bool startled = !w.Alive(h) || !h.CanHold || (float)Math.Sqrt(h.Ax * h.Ax + h.Ay * h.Ay) > 4000 * S || Math.Abs(h.Vx) + Math.Abs(h.Vy) > 700 * S;
+            bool onIcon = b.IconIdx >= 0;
+            WinInfo h = b.Host;
+            bool startled;
+            if (onIcon) startled = b.IconIdx >= w.IconRects.Count || w.IconRects[b.IconIdx] != b.Icon;
+            else startled = !w.Alive(h) || !h.CanHold || (float)Math.Sqrt(h.Ax * h.Ax + h.Ay * h.Ay) > 4000 * S || Math.Abs(h.Vx) + Math.Abs(h.Vy) > 700 * S;
             if (w.HaveCursor)
             {
                 float dx = w.CurX - b.X, dy = w.CurY - (b.Y - b.Size * 0.3f), d2 = dx * dx + dy * dy;
@@ -273,15 +312,18 @@ namespace Autumn
                     float dir = b.FaceLeft ? -1 : 1;
                     if (w.Chance(0.3f)) { dir = -dir; b.FaceLeft = !b.FaceLeft; }
                     float to = b.RelX + dir * w.Rand(10, 26) * S;
-                    if (to > 12 * S && to < h.Width - 12 * S) { b.HopFrom = b.RelX; b.HopTo = to; b.HopT = 0.28f; }
+                    float lo, hi;
+                    if (onIcon) { lo = -b.Icon.Width * 0.35f + 8 * S; hi = b.Icon.Width * 0.35f - 8 * S; }
+                    else { lo = 12 * S; hi = h.Width - 12 * S; }
+                    if (to > lo && to < hi) { b.HopFrom = b.RelX; b.HopTo = to; b.HopT = 0.28f; }
                 }
                 else if (r < 0.7) b.PeckT = 0.5f;
                 else if (r < 0.8) b.FaceLeft = !b.FaceLeft;
                 else if (r < 0.86 && w.Sound != null) w.Sound.Play("bird", 0.4f, Pan(w, b.X));
             }
-            b.X = h.Left + b.RelX;
             float hop = b.HopT > 0 ? (float)Math.Sin(Math.PI * (1 - b.HopT / 0.28f)) * 8 * S : 0;
-            b.Y = h.Top - w.HeightAt(h, b.X) - hop + (h.IsTaskbar ? 3 * S : 1);
+            if (onIcon) { b.X = b.Icon.Left + b.Icon.Width / 2 + b.RelX; b.Y = b.Icon.Top - 2 * S - hop; }
+            else { b.X = h.Left + b.RelX; b.Y = h.Top - w.HeightAt(h, b.X) - hop + (h.IsTaskbar ? 3 * S : 1); }
         }
 
         static float Pan(World w, float x) { return Math.Max(-1, Math.Min(1, (x - w.Virt.Left) / Math.Max(1f, w.Virt.Width) * 2 - 1)); }
@@ -382,6 +424,7 @@ namespace Autumn
         {
             if (!flying) return;
             bool night = w.Sky.Darkness > 0.6f;
+            Light gl = night ? Light.From(0.55f, 0.6f, 0.72f) : w.Sky.Light;
             foreach (var g in flock)
             {
                 var p = BirdArt.Goose(((int)(g.Phase * 6 / 6.283f) % 6 + 6) % 6, 30 * w.S);
@@ -389,7 +432,7 @@ namespace Autumn
                 float gx = x + g.Ox, gy = y + g.Oy + (float)Math.Sin(g.Phase * 0.5f) * 2 * w.S;
                 m[0] = sx; m[1] = 0; m[2] = 0; m[3] = 1;
                 m[4] = gx - area.Left - p.Cx * sx; m[5] = gy - area.Top - p.Cy;
-                var r = Blit.DrawAffine(s, p, m, night ? 140u : 200u, Light.Full, false);
+                var r = Blit.DrawAffine(s, p, m, night ? 170u : 240u, gl, false);
                 if (!r.IsEmpty) drawn.Add(r);
             }
         }

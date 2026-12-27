@@ -161,6 +161,7 @@ namespace Autumn
                     new[] { Loc.T("Birds visiting"), N(j.Stat("birds")), Loc.T("Butterflies"), N(j.Stat("butterflies")) },
                     new[] { Loc.T("Shooting stars"), N(j.Stat("meteors")), Loc.T("Lightning"), N(j.Stat("lightning")) },
                     new[] { Loc.T("Whirlwinds"), N(j.Stat("whirlwinds")), Loc.T("Hours of weather"), (j.Stat("seconds") / 3600).ToString("0.0", CultureInfo.InvariantCulture) },
+                    new[] { Loc.T("Acorns"), N(j.Stat("acorns")), Loc.T("Squirrels"), N(j.Stat("squirrels")) },
                 };
                 foreach (var r in rows)
                 {

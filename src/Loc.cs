@@ -454,6 +454,9 @@ namespace Autumn
             RowIt("30 fps cap", "Limite 30 fps");
             RowIt("Mouse wind", "Vento del mouse");
             RowIt("Start with Windows", "Avvio con Windows");
+            Row("Acorns", "Ghiande", "Bellotas", "Eicheln", "橡子", "どんぐり", "도토리");
+            Row("Squirrels", "Scoiattoli", "Ardillas", "Eichhörnchen", "松鼠", "リス", "다람쥐");
+            Row("A squirrel carried off an acorn.", "Uno scoiattolo ha portato via una ghianda.", "Una ardilla se llevó una bellota.", "Ein Eichhörnchen trug eine Eichel davon.", "一只松鼠叼走了一颗橡子。", "リスがどんぐりを運び去りました。", "다람쥐가 도토리를 물어갔습니다.");
         }
     }
 }

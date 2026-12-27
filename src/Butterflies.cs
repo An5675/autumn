@@ -95,9 +95,10 @@ namespace Autumn
             public int Species, State;           // 0 flying, 1 resting on a ledge, 2 resting on the pointer, 3 leaving
             public float X, Y, Heading, Turn, Speed, Flap, Size, Rest, Bob;
             public WinInfo Host; public float RelX; public bool Seeking; public float Tx, Ty;
+            public int IconIdx = -1; public Rectangle Icon;
         }
         public readonly List<Fly> List = new List<Fly>();
-        float nextT = 30, perchT;
+        float nextT = 1, perchT, targetT; int target = 5;
 
         public Butterflies() { Layer = 43; }
 
@@ -111,10 +112,16 @@ namespace Autumn
         public override void Step(World w, float dt)
         {
             float S = w.S;
-            if (Welcome(w) && List.Count < 3)
+            if (Welcome(w))
             {
+                targetT -= dt;
+                if (targetT <= 0) { targetT = w.Rand(40, 100); target = 3 + w.Rng.Next(8); }   // 3..10 insieme
                 nextT -= dt * (w.Sky.Lapsing ? 10 : 1);
-                if (nextT <= 0) { nextT = w.Rand(90, 260); Spawn(w, w.Sky.Season == Season.Autumn ? 0 : w.Rng.Next(4)); }
+                if (nextT <= 0 && List.Count < target)
+                {
+                    nextT = w.Rand(2f, 7f);
+                    Spawn(w, w.Sky.Season == Season.Autumn ? 0 : w.Rng.Next(4));
+                }
             }
             // A still pointer on a sunny day invites a visitor.
             if (w.HaveCursor && w.CurStill > 4 && List.Count > 0)
@@ -131,11 +138,16 @@ namespace Autumn
                 if (f.State == 0 || f.State == 3) Wander(w, f, dt);
                 else if (f.State == 1)
                 {
+                    bool onIcon = f.IconIdx >= 0;
                     var h = f.Host;
-                    bool disturbed = !w.Alive(h) || !h.CanHold || Math.Abs(h.Vx) + Math.Abs(h.Vy) > 300 * S || Near(w, f, 130 * S);
+                    bool disturbed = onIcon
+                        ? (f.IconIdx >= w.IconRects.Count || w.IconRects[f.IconIdx] != f.Icon)
+                        : (!w.Alive(h) || !h.CanHold || Math.Abs(h.Vx) + Math.Abs(h.Vy) > 300 * S);
+                    disturbed |= Near(w, f, 130 * S);
                     f.Rest -= dt;
-                    if (disturbed || f.Rest <= 0 || w.Weather.Precip > 0.1f) { f.State = 0; f.Heading = -1.4f + w.Rand(-0.6f, 0.6f); continue; }
-                    f.X = h.Left + f.RelX; f.Y = h.Top - w.HeightAt(h, f.X) - f.Size * 0.18f;
+                    if (disturbed || f.Rest <= 0 || w.Weather.Precip > 0.1f) { f.State = 0; f.IconIdx = -1; f.Heading = -1.4f + w.Rand(-0.6f, 0.6f); continue; }
+                    if (onIcon) { f.X = f.Icon.Left + f.Icon.Width / 2 + f.RelX; f.Y = f.Icon.Top - f.Size * 0.18f; }
+                    else { f.X = h.Left + f.RelX; f.Y = h.Top - w.HeightAt(h, f.X) - f.Size * 0.18f; }
                 }
                 else if (f.State == 2)
                 {
@@ -185,6 +197,7 @@ namespace Autumn
                 if (d < 6 * S)
                 {
                     if (f.Seeking) { f.State = 2; perchT = 0; f.Seeking = false; }
+                    else if (f.IconIdx >= 0) { f.State = 1; f.RelX = f.X - (f.Icon.Left + f.Icon.Width / 2); f.Rest = w.Rand(6, 20); }
                     else if (f.Host != null && w.Alive(f.Host)) { f.State = 1; f.RelX = f.X - f.Host.Left; f.Rest = w.Rand(6, 20); }
                     f.Tx = 0;
                     return;
@@ -192,13 +205,22 @@ namespace Autumn
             }
             else if (f.State == 0 && w.Chance(dt * 0.08f))
             {
-                // Pick a ledge to visit.
-                var opts = new List<Ledge>();
-                foreach (var e in w.LedgeList) if (!e.Host.IsGround && e.X1 - e.X0 > 40 * S) opts.Add(e);
-                if (opts.Count > 0)
+                // Pick an icon of the desktop or a ledge to visit.
+                if (w.IconRects.Count > 0 && w.Chance(0.35f))
                 {
-                    var e = opts[w.Rng.Next(opts.Count)];
-                    f.Host = e.Host; f.Tx = w.Rand(e.X0 + 10 * S, e.X1 - 10 * S); f.Ty = e.Y - w.HeightAt(e.Host, f.Tx) - f.Size * 0.18f;
+                    int idx = w.Rng.Next(w.IconRects.Count);
+                    f.IconIdx = idx; f.Icon = w.IconRects[idx];
+                    f.Tx = f.Icon.Left + f.Icon.Width / 2 + w.Rand(-8, 8) * S; f.Ty = f.Icon.Top - f.Size * 0.18f;
+                }
+                else
+                {
+                    var opts = new List<Ledge>();
+                    foreach (var e in w.LedgeList) if (!e.Host.IsGround && e.X1 - e.X0 > 40 * S) opts.Add(e);
+                    if (opts.Count > 0)
+                    {
+                        var e = opts[w.Rng.Next(opts.Count)];
+                        f.IconIdx = -1; f.Host = e.Host; f.Tx = w.Rand(e.X0 + 10 * S, e.X1 - 10 * S); f.Ty = e.Y - w.HeightAt(e.Host, f.Tx) - f.Size * 0.18f;
+                    }
                 }
             }
             // Stay on screen (unless leaving) and away from the very top.

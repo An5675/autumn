@@ -49,6 +49,8 @@ namespace Autumn
         public bool MouseDown;                    // primary button held (state only; clicks still go to the windows below)
         public Rectangle Virt;
         public readonly List<Rectangle> Monitors = new List<Rectangle>();
+        public List<Rectangle> IconRects = new List<Rectangle>();   // icone del desktop (per appoggiarci animali)
+        float iconT;
         float gustT = -1, gustAmp, nextGust, stopT, lastCrunch;
 
         // Cursor, shared by every system.
@@ -117,6 +119,8 @@ namespace Autumn
             foreach (var g in Grounds) alive.Add(g);
             LedgeList = Ledges.Build(Wins, Grounds);
 
+            iconT -= dt;
+            if (iconT <= 0) { iconT = 2f; IconRects = DesktopIcons.Rects(); }
             Sky.Update(dt);
             Weather.Step(Sky, dt, Rng);
             UpdateWind(dt);
