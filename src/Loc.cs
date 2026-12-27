@@ -477,6 +477,10 @@ namespace Autumn
             RowIt("crickets", "grilli");
             RowIt("last audio error", "ultimo errore audio");
             RowIt("last frame error", "ultimo errore frame");
+            RowIt("acorn dispenser", "distributore di ghiande");
+            RowIt("bird feeder", "mangiatoia");
+            RowIt("visible", "visibile");
+            RowIt("next launch", "prossimo lancio");
             RowIt("Dots", "Tondi");
             RowIt("Crystals", "Cristalli");
             RowIt("Big only", "Solo grossi");

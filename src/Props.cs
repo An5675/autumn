@@ -37,6 +37,15 @@ namespace Autumn
         public float FeederTrayY(World w) { return FeedY + FeedH * 0.5f * w.S; }
 
         public bool Dragging { get { return drag != 0; } }
+        public float FireIn { get { return Math.Max(0f, fireT); } }
+
+        public bool CursorOver(World w)
+        {
+            if (!loaded || !w.HaveCursor) return false;
+            if (DispenserOn(w) && DispenserRect(w).Contains((int)w.CurX, (int)w.CurY)) return true;
+            if (FeederOn(w) && FeederRect(w).Contains((int)w.CurX, (int)w.CurY)) return true;
+            return false;
+        }
 
         void Load(World w)
         {

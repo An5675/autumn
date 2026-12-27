@@ -246,6 +246,15 @@ namespace Autumn
             sb.AppendLine(string.Format(ci,
                 "  gaps {0} (max {1:0} ms)  underrun {2}  writefail {3}  silent {4}  quiet {5} (max {6} ms)  stall {7} (max {8} ms)  posfail {9}",
                 a.Gaps, a.MaxGapMs, a.Underruns, a.WriteFails, a.Silences, a.QuietEvents, a.MaxQuietMs, a.Stalls, a.MaxStallMs, a.PosFails));
+            var wd = w.Get<Widgets>();
+            if (wd != null)
+            {
+                sb.AppendLine(Loc.T("acorn dispenser") + ": " + wd.DispX.ToString("0", ci) + "," + wd.DispY.ToString("0", ci)
+                    + "  " + Loc.T("visible") + ": " + (wd.DispenserOn(w) ? yes : no)
+                    + (wd.DispenserOn(w) ? "  " + Loc.T("next launch") + " " + wd.FireIn.ToString("0", ci) + "s" : ""));
+                sb.AppendLine(Loc.T("bird feeder") + ": " + wd.FeedX.ToString("0", ci) + "," + wd.FeedY.ToString("0", ci)
+                    + "  " + Loc.T("visible") + ": " + (wd.FeederOn(w) ? yes : no));
+            }
             sb.AppendLine("  " + Loc.T("last audio error") + ": " + (a.LastError.Length > 0 ? a.LastError : "-"));
             sb.AppendLine(Loc.T("last frame error") + ": " + (app.pLastError.Length > 0 ? app.pLastError : "-"));
             string text = sb.ToString();

@@ -478,7 +478,7 @@ namespace Autumn
                     {
                         stopApplied = true;
                         audio.StopNow();
-                        foreach (var o in overlays) { o.Frame(world, painter, true); o.HideOverlay(); }
+                        foreach (var o in overlays) { o.Frame(world, painter, true); o.SetHit(false); o.HideOverlay(); }
                         ResetScene();
                     }
                     return;
@@ -495,7 +495,7 @@ namespace Autumn
                 audio.CricketTemperature(world.Sky.Temperature);
                 if (hide)
                 {
-                    foreach (var o in overlays) o.Frame(world, painter, true);
+                    foreach (var o in overlays) { o.Frame(world, painter, true); o.SetHit(false); }
                     return;
                 }
                 double t0 = clock.Elapsed.TotalMilliseconds;
@@ -505,6 +505,9 @@ namespace Autumn
                 bool cur = Native.GetCursorPos(out p);
                 if (stopping && world.StepStopping(dt)) { Quit(); return; }
                 world.Step(dt, cur, p.X, p.Y);
+                var wd = world.Get<Widgets>();
+                bool hitWidget = wd != null && (wd.CursorOver(world) || wd.Dragging);
+                foreach (var o in overlays) o.SetHit(hitWidget && o.Area.Contains(p.X, p.Y));
                 double t1 = clock.Elapsed.TotalMilliseconds;
                 foreach (var o in overlays) o.Frame(world, painter, false);
                 double t2 = clock.Elapsed.TotalMilliseconds;

@@ -93,6 +93,21 @@ namespace Autumn
             Present(new Rectangle(0, 0, Area.Width, Area.Height));
         }
 
+        bool hitThrough = true;
+
+        // on=true: l'overlay prende i click del mouse (serve a trascinare gli oggetti senza
+        // che il click finisca sul desktop e avvii la selezione); on=false: torna trasparente.
+        public void SetHit(bool on)
+        {
+            if (hitThrough == !on) return;
+            hitThrough = !on;
+            if (!IsHandleCreated) return;
+            long ex = Native.ExStyle(Handle);
+            if (on) ex &= ~(long)Native.WS_EX_TRANSPARENT; else ex |= Native.WS_EX_TRANSPARENT;
+            Native.SetWindowLongPtrW(Handle, Native.GWL_EXSTYLE, (IntPtr)ex);
+            Native.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_FRAMECHANGED);
+        }
+
         public void HideOverlay() { if (Visible) Hide(); }
 
         public void ShowOverlay() { if (!Visible) Show(); KeepOnTop(); }
