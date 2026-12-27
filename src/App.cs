@@ -32,7 +32,7 @@ namespace Autumn
         double last, statT, stepMs, paintMs, topT;
         int statFrames;
         double fpsT; int fpsFrames; double stepAcc, renderAcc; int accFrames;
-        bool paused, stopping, locked, restored;
+        bool paused, stopping, locked;
         public int SoundLevel = 1;             // 0 off, 1 quiet, 2 full
         public bool Fps30;                     // limite 30 fps (pannello)
         // Valori live per il pannello di stato.
@@ -369,41 +369,6 @@ namespace Autumn
             catch (Exception ex) { Log("save error: " + ex.Message); }
         }
 
-        WinInfo Taskbar()
-        {
-            foreach (var w in world.Wins) if (w.IsTaskbar) return w;
-            return null;
-        }
-
-        // Put back what was lying on the taskbar last time, once the taskbar has been seen.
-        void RestoreState()
-        {
-            restored = true;
-            var tb = Taskbar();
-            if (tb == null) return;
-            var x = world.Journal.Extra;
-            string v;
-            if (x.TryGetValue("taskbarLeaves", out v) && !string.IsNullOrEmpty(v))
-            {
-                int n = 0;
-                foreach (var item in v.Split(';'))
-                {
-                    var p = item.Split(':');
-                    if (p.Length < 6) continue;
-                    try
-                    {
-                        var l = world.RestoreLeaf((LeafKind)int.Parse(p[0]), int.Parse(p[1]), float.Parse(p[2], CultureInfo.InvariantCulture) * world.S, int.Parse(p[3]), p[5] == "1");
-                        world.PlaceResting(l, tb, float.Parse(p[4], CultureInfo.InvariantCulture) * world.S);
-                        n++;
-                    }
-                    catch { }
-                }
-                Log("restored " + n + " taskbar leaves");
-            }
-            var snow = world.Get<Snow>();
-            if (snow != null && x.TryGetValue("taskbarSnow", out v)) snow.Load(world, tb, v);
-        }
-
         // ---------------------------------------------------------------- the frame loop
 
         // Frames are paced to the compositor's vblank on a worker thread, executed on the UI thread.
@@ -455,7 +420,6 @@ namespace Autumn
                 bool cur = Native.GetCursorPos(out p);
                 if (stopping && world.StepStopping(dt)) { Quit(); return; }
                 world.Step(dt, cur, p.X, p.Y);
-                restored = true;   // niente ripristino di foglie/neve da terra: si riparte da zero
                 double t1 = clock.Elapsed.TotalMilliseconds;
                 foreach (var o in overlays) o.Frame(world, painter, false);
                 double t2 = clock.Elapsed.TotalMilliseconds;
