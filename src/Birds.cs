@@ -111,6 +111,7 @@ namespace Autumn
             {
                 using (var g = Graphics.FromImage(b))
                 {
+                    g.Clear(Color.Transparent);
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.TranslateTransform(half, half);
                     g.ScaleTransform(size, size);
@@ -164,6 +165,7 @@ namespace Autumn
             public bool FaceLeft, Trusted;
             public WinInfo Host; public float RelX, TargetX, Trust;
             public int IconIdx = -1; public Rectangle Icon;
+            public bool Feed; public Rectangle FeedRect;
         }
         readonly List<Bird> birds = new List<Bird>();
         float nextT = 3, targetT; int target = 4;
@@ -212,7 +214,14 @@ namespace Autumn
             float S = w.S;
             // Su cosa posarsi: un'icona del desktop, oppure un bordo finestra (finestre preferite alla taskbar).
             Bird b = null;
-            if (w.IconRects.Count > 0 && w.Chance(0.45f))
+            var wd = w.Get<Widgets>();
+            if (wd != null && wd.FeederOn(w) && w.Chance(0.4f))
+            {
+                var fr = wd.FeederRect(w);
+                b = new Bird { Species = w.Rng.Next(3), Size = w.Rand(22, 27) * S, Host = null, Feed = true, FeedRect = fr };
+                b.TargetX = fr.Left + w.Rand(0.2f, 0.8f) * fr.Width;
+            }
+            else if (w.IconRects.Count > 0 && w.Chance(0.45f))
             {
                 int idx = w.Rng.Next(w.IconRects.Count);
                 b = new Bird { Species = w.Rng.Next(3), Size = w.Rand(22, 27) * S, Host = null, IconIdx = idx, Icon = w.IconRects[idx] };
@@ -241,7 +250,13 @@ namespace Autumn
         {
             float S = w.S;
             float tx, ty;
-            if (b.IconIdx >= 0) { tx = b.TargetX; ty = b.Icon.Top - 2 * S; }
+            if (b.Feed)
+            {
+                var wd = w.Get<Widgets>();
+                if (wd == null || !wd.FeederOn(w) || wd.FeederRect(w) != b.FeedRect) { b.State = 2; return; }
+                tx = b.TargetX; ty = wd.FeederTrayY(w) - 2 * S;
+            }
+            else if (b.IconIdx >= 0) { tx = b.TargetX; ty = b.Icon.Top - 2 * S; }
             else
             {
                 if (!w.Alive(b.Host) || !b.Host.CanHold) { b.State = 2; return; }
@@ -259,7 +274,7 @@ namespace Autumn
             if (d < 5 * S)
             {
                 b.State = 1; b.T = 0; b.NextAct = w.Rand(0.6f, 2f);
-                b.RelX = b.IconIdx >= 0 ? b.TargetX - (b.Icon.Left + b.Icon.Width / 2) : b.TargetX - b.Host.Left;
+                b.RelX = b.Feed ? b.TargetX - b.FeedRect.Left : b.IconIdx >= 0 ? b.TargetX - (b.Icon.Left + b.Icon.Width / 2) : b.TargetX - b.Host.Left;
                 if (w.Sound != null && w.Chance(0.5f)) w.Sound.Play("bird", 0.5f, Pan(w, b.X));
             }
         }
@@ -268,9 +283,13 @@ namespace Autumn
         {
             float S = w.S;
             bool onIcon = b.IconIdx >= 0;
+            bool onFeed = b.Feed;
+            var wd = onFeed ? w.Get<Widgets>() : null;
+            if (onFeed && (wd == null || !wd.FeederOn(w) || wd.FeederRect(w) != b.FeedRect)) { b.State = 2; return; }
             WinInfo h = b.Host;
             bool startled;
-            if (onIcon) startled = b.IconIdx >= w.IconRects.Count || w.IconRects[b.IconIdx] != b.Icon;
+            if (onFeed) startled = w.Weather.Precip > 0.2f;
+            else if (onIcon) startled = b.IconIdx >= w.IconRects.Count || w.IconRects[b.IconIdx] != b.Icon;
             else startled = !w.Alive(h) || !h.CanHold || (float)Math.Sqrt(h.Ax * h.Ax + h.Ay * h.Ay) > 4000 * S || Math.Abs(h.Vx) + Math.Abs(h.Vy) > 700 * S;
             if (w.HaveCursor)
             {
@@ -313,16 +332,22 @@ namespace Autumn
                     if (w.Chance(0.3f)) { dir = -dir; b.FaceLeft = !b.FaceLeft; }
                     float to = b.RelX + dir * w.Rand(10, 26) * S;
                     float lo, hi;
-                    if (onIcon) { lo = -b.Icon.Width * 0.35f + 8 * S; hi = b.Icon.Width * 0.35f - 8 * S; }
+                    if (onFeed) { lo = b.FeedRect.Width * 0.18f; hi = b.FeedRect.Width * 0.82f; }
+                    else if (onIcon) { lo = -b.Icon.Width * 0.35f + 8 * S; hi = b.Icon.Width * 0.35f - 8 * S; }
                     else { lo = 12 * S; hi = h.Width - 12 * S; }
                     if (to > lo && to < hi) { b.HopFrom = b.RelX; b.HopTo = to; b.HopT = 0.28f; }
                 }
-                else if (r < 0.7) b.PeckT = 0.5f;
+                else if (r < 0.7)
+                {
+                    b.PeckT = 0.5f;
+                    if (onFeed && b.PeckT == 0.5f && w.Sound != null && w.Chance(0.6f)) w.Sound.Play("crunch", 0.07f, Pan(w, b.X));
+                }
                 else if (r < 0.8) b.FaceLeft = !b.FaceLeft;
                 else if (r < 0.86 && w.Sound != null) w.Sound.Play("bird", 0.4f, Pan(w, b.X));
             }
             float hop = b.HopT > 0 ? (float)Math.Sin(Math.PI * (1 - b.HopT / 0.28f)) * 8 * S : 0;
-            if (onIcon) { b.X = b.Icon.Left + b.Icon.Width / 2 + b.RelX; b.Y = b.Icon.Top - 2 * S - hop; }
+            if (onFeed) { b.X = b.FeedRect.Left + b.RelX; b.Y = wd.FeederTrayY(w) - 2 * S - hop; }
+            else if (onIcon) { b.X = b.Icon.Left + b.Icon.Width / 2 + b.RelX; b.Y = b.Icon.Top - 2 * S - hop; }
             else { b.X = h.Left + b.RelX; b.Y = h.Top - w.HeightAt(h, b.X) - hop + (h.IsTaskbar ? 3 * S : 1); }
         }
 

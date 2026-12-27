@@ -206,7 +206,6 @@ namespace Autumn
         }
         public readonly List<Acorn> List = new List<Acorn>();
         readonly Dictionary<string, Pixels> cache = new Dictionary<string, Pixels>();
-        float nextT = 12f;
 
         public Acorns() { Layer = 12; }
 
@@ -219,23 +218,6 @@ namespace Autumn
         public override void Step(World w, float dt)
         {
             float S = w.S;
-            if (w.Sky.Season == Season.Autumn && !w.Stopping && w.Monitors.Count > 0 && List.Count == 0)
-            {
-                nextT -= dt * (w.Sky.Lapsing ? 6 : 1);
-                if (nextT <= 0)
-                {
-                    nextT = w.Rand(22f, 65f);
-                    var m = w.Monitors[w.Rng.Next(w.Monitors.Count)];
-                    var a = new Acorn
-                    {
-                        X = m.Left + w.Rand(0.04f, 0.96f) * m.Width, Y = m.Top - 20 * S,
-                        Size = w.Rand(8f, 11f) * S, Spin = w.Rand(-5, 5), Angle = w.Rand(0, 6.28f),
-                        Vx = w.Rand(-25, 25) * S
-                    };
-                    a.Prev = a.Y;
-                    List.Add(a);
-                }
-            }
             for (int i = List.Count - 1; i >= 0; i--)
             {
                 var a = List[i];

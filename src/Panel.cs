@@ -214,36 +214,40 @@ namespace Autumn
 
         void UpdateLive()
         {
-            if (copyBtn.Text != Loc.T("Copy state") && DateTime.Now.Millisecond % 1000 < 250) copyBtn.Text = Loc.T("Copy state");
+            if (copyBtn.Text != Loc.T("Copy state")) copyBtn.Text = Loc.T("Copy state");
             var w = app.W; var a = app.A;
             int rest = 0;
             foreach (var l in w.Leaves) if (l.Resting) rest++;
             var snow = w.Get<Snow>();
+            string yes = Loc.T("yes"), no = Loc.T("no");
+            var ci = CultureInfo.InvariantCulture;
             sb.Length = 0;
-            sb.AppendLine("backend: " + (Gpu.Available ? "GPU" + (Gpu.AdapterName != null ? " (" + Gpu.AdapterName + ")" : "") : "CPU (fallback)"));
-            sb.AppendLine("overlay " + app.Overlays.Count + "  finestre " + w.Wins.Count + "  schermo " + w.Virt.Width + "x" + w.Virt.Height + "  scala " + w.S.ToString("0.0", CultureInfo.InvariantCulture));
-            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "fps {0:0.0}  frame {1:0.0} ms  step {2:0.00} ms  render {3:0.00} ms",
-                app.pFps, app.pFrameMs, app.pStepMs, app.pRenderMs));
-            sb.AppendLine("foglie " + w.Leaves.Count + " (posate " + rest + ")  fiocchi " + (snow != null ? snow.Flakes.Count : 0)
-                + "  densità " + w.Density.ToString("0.00", CultureInfo.InvariantCulture));
-            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0} · {1} · {2:0.0}°C · sole {3:0.0}° · ora {4:0.0}",
-                Loc.SeasonName(w.Sky.Season), Weather.Describe(w.Weather.Kind), w.Sky.Temperature, w.Sky.SunElev, w.Sky.Hour));
-            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "vento {0:0.0}  raffica {1}  pioggia {2:0.00}  neve {3:0.00}  temporale {4:0.00}  idle {5:0}s",
-                w.Wind, w.GustActive ? "sì" : "no", w.Weather.Precip, w.Weather.Snowy(w.Sky) ? w.Weather.Precip : 0f, w.Weather.Storminess, w.Idle));
-            sb.AppendLine("stop: " + (app.Paused ? "sì" : "no") + "  stile neve: " + w.SnowStyle + "  fps30: " + (app.Fps30 ? "sì" : "no")
-                + "  vento mouse " + Math.Sqrt((double)w.CurWindX * w.CurWindX + (double)w.CurWindY * w.CurWindY).ToString("0", CultureInfo.InvariantCulture));
+            sb.AppendLine(Loc.T("backend") + ": " + (Gpu.Available ? "GPU" + (Gpu.AdapterName != null ? " (" + Gpu.AdapterName + ")" : "") : "CPU (" + Loc.T("fallback") + ")"));
+            sb.AppendLine(Loc.T("overlay") + " " + app.Overlays.Count + "  " + Loc.T("windows") + " " + w.Wins.Count + "  " + Loc.T("screen") + " " + w.Virt.Width + "x" + w.Virt.Height + "  " + Loc.T("scale") + " " + w.S.ToString("0.0", ci));
+            sb.AppendLine(string.Format(ci, "fps {0:0.0}  {1} {2:0.0} ms  step {3:0.00} ms  {4} {5:0.00} ms",
+                app.pFps, Loc.T("frame"), app.pFrameMs, app.pStepMs, Loc.T("render"), app.pRenderMs));
+            sb.AppendLine(Loc.T("leaves") + " " + w.Leaves.Count + " (" + Loc.T("resting") + " " + rest + ")  " + Loc.T("flakes") + " " + (snow != null ? snow.Flakes.Count : 0)
+                + "  " + Loc.T("density") + " " + w.Density.ToString("0.00", ci));
+            sb.AppendLine(string.Format(ci, "{0} · {1} · {2:0.0}°C · {3} {4:0.0}° · {5} {6:0.0}",
+                Loc.SeasonName(w.Sky.Season), Weather.Describe(w.Weather.Kind), w.Sky.Temperature, Loc.T("sun"), w.Sky.SunElev, Loc.T("hour"), w.Sky.Hour));
+            sb.AppendLine(string.Format(ci, "{0} {1:0.0}  {2} {3}  {4} {5:0.00}  {6} {7:0.00}  {8} {9:0.00}  idle {10:0}s",
+                Loc.T("wind"), w.Wind, Loc.T("gust"), w.GustActive ? yes : no, Loc.T("rain"), w.Weather.Precip,
+                Loc.T("snow"), w.Weather.Snowy(w.Sky) ? w.Weather.Precip : 0f, Loc.T("storm"), w.Weather.Storminess, w.Idle));
+            sb.AppendLine(Loc.T("stop") + ": " + (app.Paused ? yes : no) + "  " + Loc.T("snow style") + ": " + w.SnowStyle + "  fps30: " + (app.Fps30 ? yes : no)
+                + "  " + Loc.T("mouse wind") + " " + Math.Sqrt((double)w.CurWindX * w.CurWindX + (double)w.CurWindY * w.CurWindY).ToString("0", ci));
             sb.AppendLine();
-            sb.AppendLine("AUDIO  aperto: " + (a.IsOpen ? "sì" : "no") + "  aperture: " + a.Opens
-                + "  master: " + a.Master.ToString("0.00", CultureInfo.InvariantCulture)
-                + "  idle: " + (a.Idle ? "sì" : "no") + "  udibile: " + (a.AudibleNow ? "sì" : "no")
-                + "  voci: " + a.VoiceCount);
+            sb.AppendLine(Loc.T("AUDIO") + "  " + Loc.T("open") + ": " + (a.IsOpen ? yes : no) + "  " + Loc.T("opens") + ": " + a.Opens
+                + "  master: " + a.Master.ToString("0.00", ci)
+                + "  idle: " + (a.Idle ? yes : no) + "  " + Loc.T("audible") + ": " + (a.AudibleNow ? yes : no)
+                + "  " + Loc.T("voices") + ": " + a.VoiceCount);
             sb.AppendLine("  device: " + (a.DeviceName.Length > 0 ? a.DeviceName : "-"));
-            sb.AppendLine("  pioggia " + a.Ambient("rain") + "  vento " + a.Ambient("wind") + "  grilli " + a.Ambient("crickets"));
-            sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
+            sb.AppendLine("  " + Loc.T("rain") + " " + a.Ambient("rain") + "  " + Loc.T("wind") + " " + a.Ambient("wind") + "  " + Loc.T("crickets") + " " + a.Ambient("crickets")
+                + "  vol " + a.VolMaster.ToString("0.00", ci) + "/" + a.VolRain.ToString("0.00", ci) + "/" + a.VolWind.ToString("0.00", ci));
+            sb.AppendLine(string.Format(ci,
                 "  gaps {0} (max {1:0} ms)  underrun {2}  writefail {3}  silent {4}  quiet {5} (max {6} ms)  stall {7} (max {8} ms)  posfail {9}",
                 a.Gaps, a.MaxGapMs, a.Underruns, a.WriteFails, a.Silences, a.QuietEvents, a.MaxQuietMs, a.Stalls, a.MaxStallMs, a.PosFails));
-            sb.AppendLine("  ultimo errore audio: " + (a.LastError.Length > 0 ? a.LastError : "-"));
-            sb.AppendLine("ultimo errore frame: " + (app.pLastError.Length > 0 ? app.pLastError : "-"));
+            sb.AppendLine("  " + Loc.T("last audio error") + ": " + (a.LastError.Length > 0 ? a.LastError : "-"));
+            sb.AppendLine(Loc.T("last frame error") + ": " + (app.pLastError.Length > 0 ? app.pLastError : "-"));
             string text = sb.ToString();
             if (state.Text == text) return;
             // Il testo cambia 4 volte al secondo: conserva la posizione di scorrimento/il cursore.

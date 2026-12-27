@@ -269,7 +269,12 @@ namespace Autumn
                     var vo = voices[v];
                     float gl = (float)Math.Cos((vo.Pan + 1) * Math.PI / 4) * vo.Gain, gr = (float)Math.Sin((vo.Pan + 1) * Math.PI / 4) * vo.Gain;
                     int n = Math.Min(Block, vo.Data.Length - vo.Pos);
-                    for (int k = 0; k < n; k++) { float x = vo.Data[vo.Pos + k]; L[k] += x * gl; R[k] += x * gr; }
+                    for (int k = 0; k < n; k++)
+                    {
+                        float x = vo.Data[vo.Pos + k];
+                        if (float.IsNaN(x) || float.IsInfinity(x)) continue;
+                        L[k] += x * gl; R[k] += x * gr;
+                    }
                     vo.Pos += n;
                     if (vo.Pos >= vo.Data.Length) voices.RemoveAt(v);
                 }
@@ -278,8 +283,11 @@ namespace Autumn
             {
                 short* o = (short*)buf[i];
                 long sum = 0;
+                float peakMix = 0;
                 for (int k = 0; k < Block; k++)
                 {
+                    float aL = L[k];
+                    if (aL > peakMix) peakMix = aL; else if (-aL > peakMix) peakMix = -aL;
                     masterNow += (target - masterNow) * 0.0005f;
                     short l = Clip(L[k] * masterNow), r = Clip(R[k] * masterNow);
                     o[2 * k] = l; o[2 * k + 1] = r;
@@ -316,8 +324,17 @@ namespace Autumn
                         float rainLvl = 0, rainTgt = 0;
                         Ambient rn;
                         if (ambients.TryGetValue("rain", out rn)) { rainLvl = rn.Level; rainTgt = rn.Target; }
+                        float windLvl = 0, windTgt = 0, crLvl = 0;
+                        Ambient rn2;
+                        if (ambients.TryGetValue("wind", out rn2)) { windLvl = rn2.Level; windTgt = rn2.Target; }
+                        if (ambients.TryGetValue("crickets", out rn2)) { crLvl = rn2.Level; }
+                        int nv; lock (gate) nv = voices.Count;
                         Log("audio silent " + (silenceBlocks * Block * 1000 / Rate) + "ms master=" + Master.ToString("0.00", CultureInfo.InvariantCulture)
-                            + " idle=" + Idle + " rain=" + rainLvl.ToString("0.000", CultureInfo.InvariantCulture) + "/" + rainTgt.ToString("0.000", CultureInfo.InvariantCulture));
+                            + " idle=" + Idle + " rain=" + rainLvl.ToString("0.000", CultureInfo.InvariantCulture) + "/" + rainTgt.ToString("0.000", CultureInfo.InvariantCulture)
+                            + " wind=" + windLvl.ToString("0.000", CultureInfo.InvariantCulture) + "/" + windTgt.ToString("0.000", CultureInfo.InvariantCulture)
+                            + " crickets=" + crLvl.ToString("0.000", CultureInfo.InvariantCulture) + " voices=" + nv
+                            + " volMaster=" + VolMaster.ToString("0.00", CultureInfo.InvariantCulture) + " volWind=" + VolWind.ToString("0.00", CultureInfo.InvariantCulture)
+                            + " masterNow=" + masterNow.ToString("0.0000", CultureInfo.InvariantCulture) + " peakMix=" + peakMix.ToString("0.000", CultureInfo.InvariantCulture));
                     }
                     silenceBlocks = 0;
                 }
@@ -327,6 +344,7 @@ namespace Autumn
         // Gentle soft-clip so stacked sounds never crackle.
         static short Clip(float x)
         {
+            if (float.IsNaN(x) || float.IsInfinity(x)) return 0;
             float y = x > 0.6f ? 0.6f + (x - 0.6f) / (1 + (x - 0.6f) * 2.5f) : x < -0.6f ? -0.6f + (x + 0.6f) / (1 - (x + 0.6f) * 2.5f) : x;
             return (short)(Math.Max(-1f, Math.Min(1f, y)) * 32000);
         }
@@ -421,6 +439,7 @@ namespace Autumn
         public WindNoise() { Name = "wind"; }
         public override void Render(float[] L, float[] R, int n, float level)
         {
+            if (level < 0) level = 0; else if (level > 1) level = 1;
             float g = 0.22f * level * level;
             for (int i = 0; i < n; i++)
             {
@@ -431,6 +450,9 @@ namespace Autumn
                 float xl = Noise(), xr = Noise();
                 b1l += w * (xl - b1l - q * b2l); b2l += w * b1l;
                 b1r += w * (xr - b1r - q * b2r); b2r += w * b1r;
+                // sicurezza: il risonatore non deve mai esplodere (stato riportato a zero)
+                if (!(b1l > -8f && b1l < 8f) || !(b2l > -8f && b2l < 8f)) { b1l = b2l = 0; }
+                if (!(b1r > -8f && b1r < 8f) || !(b2r > -8f && b2r < 8f)) { b1r = b2r = 0; }
                 L[i] += b1l * g * 0.3f; R[i] += b1r * g * 0.3f;
             }
         }
