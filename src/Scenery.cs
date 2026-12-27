@@ -30,13 +30,16 @@ namespace Autumn
         }
     }
 
-    // Nuvole semitrasparenti in alto, trascinate dal vento; cambiano con il meteo e con la luce del cielo.
+    // Nuvole semitrasparenti in alto: non compaiono né spariscono nel mezzo — entrano ed escono
+    // dai bordi del monitor, trascinate dal vento e dalla velocità del tempo; col cambio del meteo
+    // ne arrivano altre o le eccedenti scivolano via.
     class Clouds : Sys
     {
-        class Cloud { public float X, Y, Speed; public int Variant, Mon; }
+        class Cloud { public float X, Y, Speed; public int Variant, Mon; public bool Leaving; }
         readonly List<Cloud> clouds = new List<Cloud>();
         readonly Dictionary<string, Pixels> cache = new Dictionary<string, Pixels>();
         int lastMonCount = -1;
+        float spawnT;
 
         public Clouds() { Layer = 1; }
 
@@ -59,27 +62,58 @@ namespace Autumn
             if (mons.Count == 0) return;
             if (mons.Count != lastMonCount) { lastMonCount = mons.Count; clouds.Clear(); }
             int want = Target(w) * mons.Count;
-            while (clouds.Count < want)
+            int active = 0, leaving = 0;
+            foreach (var c in clouds) { if (c.Leaving) leaving++; else active++; }
+            if (active > want)
             {
-                int mi = clouds.Count % mons.Count;
-                var m = mons[mi];
-                clouds.Add(new Cloud
-                {
-                    Variant = w.Rng.Next(4), Mon = mi,
-                    X = w.Rand(m.Left - 0.2f * m.Width, m.Right + 0.2f * m.Width),
-                    Y = m.Top + w.Rand(0.02f, 0.2f) * m.Height,
-                    Speed = w.Rand(0.5f, 1.2f)
-                });
+                // le eccedenti salpano: escono dal bordo e vengono tolte solo quando sono fuori vista
+                int excess = active - want;
+                foreach (var c in clouds) { if (excess <= 0) break; if (!c.Leaving) { c.Leaving = true; excess--; } }
             }
-            if (clouds.Count > want) clouds.RemoveRange(want, clouds.Count - want);
-            foreach (var c in clouds)
+            spawnT -= dt;
+            if (active < want && spawnT <= 0)
             {
-                if (c.Mon >= mons.Count) c.Mon = c.Mon % mons.Count;
+                spawnT = w.Rand(1.2f, 2.6f);
+                int mi = 0, best = int.MaxValue;
+                for (int i = 0; i < mons.Count; i++)
+                {
+                    int n = 0;
+                    foreach (var c in clouds) if (c.Mon == i) n++;
+                    if (n < best) { best = n; mi = i; }
+                }
+                var m = mons[mi];
+                int v = w.Rng.Next(4);
+                var sp = Sprite(v);
+                bool fromLeft = w.Wind >= 0;
+                var cl = new Cloud
+                {
+                    Variant = v, Mon = mi, Speed = w.Rand(0.6f, 1.25f),
+                    Y = m.Top + w.Rand(0.02f, 0.2f) * m.Height,
+                    X = fromLeft ? m.Left - sp.W * 0.55f : m.Right + sp.W * 0.55f
+                };
+                clouds.Add(cl);
+            }
+            for (int i = clouds.Count - 1; i >= 0; i--)
+            {
+                var c = clouds[i];
+                if (c.Mon >= mons.Count) { clouds.RemoveAt(i); continue; }
                 var m = mons[c.Mon];
-                c.X += (w.Wind * 0.12f * c.Speed + 3f * w.S) * dt;
-                float half = m.Width * 0.3f;
-                if (c.X > m.Right + half) c.X = m.Left - half;
-                if (c.X < m.Left - half) c.X = m.Right + half;
+                var sp = Sprite(c.Variant);
+                float vx = w.Wind * 0.22f * c.Speed;
+                if (Math.Abs(vx) < 2 * w.S) vx = 2 * w.S;
+                if (c.Leaving) vx += Math.Sign(vx) * 55 * w.S;
+                c.X += vx * dt;
+                float half = sp.W * 0.55f;
+                if (c.Leaving)
+                {
+                    if (c.X > m.Right + half || c.X < m.Left - half) clouds.RemoveAt(i);
+                }
+                else
+                {
+                    // rientra dal lato opposto solo fuori dallo schermo
+                    if (c.X > m.Right + half) c.X = m.Left - half;
+                    else if (c.X < m.Left - half) c.X = m.Right + half;
+                }
             }
         }
 
@@ -174,7 +208,7 @@ namespace Autumn
                 nextT -= dt * (w.Sky.Lapsing ? 6 : 1);
                 if (nextT <= 0)
                 {
-                    nextT = w.Rand(45f, 140f);
+                    nextT = w.Rand(22f, 65f);
                     var m = w.Monitors[w.Rng.Next(w.Monitors.Count)];
                     var a = new Acorn
                     {
@@ -296,13 +330,14 @@ namespace Autumn
         }
     }
 
-    // Scoiattolo: quando una ghianda è a terra arriva da un lato casuale del monitor, corre sulla
-    // superficie che la sostiene, la raccoglie, traffica un po' con le zampe e poi se la porta via.
+    // Scoiattolo: quando una ghianda si posa arriva da un lato casuale del monitor, corre a balzi
+    // sulla superficie che la sostiene, la raccoglie, traffica un po' con le zampe e se la porta via.
     class Squirrel : Sys
     {
         readonly Dictionary<string, Pixels> cache = new Dictionary<string, Pixels>();
         int state;                 // 0 fermo, 1 verso la ghianda, 2 traffica, 3 porta via
-        float x, y, t, timer, cool = 6f, logT, chaseT;
+        float x, y, vx, t, timer, cool = 4f, logT, chaseT;
+        float hopT = -1f, hopH;    // salto in corso (0..1) e altezza
         int dir;
         WinInfo host;
         Acorns.Acorn target;
@@ -324,71 +359,89 @@ namespace Autumn
                 cool -= dt;
                 if (cool > 0 || acorns == null || acorns.List.Count == 0 || w.Stopping || w.Weather.Precip > 0.6f) return;
                 Acorns.Acorn a = null;
-                foreach (var c in acorns.List) if (c.Resting && c.Host != null && w.Time - c.RestSince > w.Rand(1.5f, 4f) * 0.5f + 1.2f) { a = c; break; }
-                if (a == null) { cool = 1.5f; return; }
+                foreach (var c in acorns.List) if (c.Resting && c.Host != null && w.Time - c.RestSince > 1.2f) { a = c; break; }
+                if (a == null) { cool = 0.8f; return; }
                 var m = w.PickMonitor();
                 foreach (var mm in w.Monitors) if (a.X >= mm.Left && a.X < mm.Right) { m = mm; break; }
                 host = a.Host; target = a; dir = w.Chance(0.5f) ? 1 : -1;
                 x = dir > 0 ? Math.Max(host.Left, m.Left) - 30 * S : Math.Min(host.Right, m.Right) + 30 * S;
                 y = host.Top - w.HeightAt(host, x) - 1;
-                state = 1; chaseT = 0; t = 0;
+                vx = dir * 140 * S; hopT = -1f; state = 1; chaseT = 0; t = 0;
                 w.Journal.Count("squirrels", 1);
                 return;
             }
-            if (host == null || (!host.IsGround && !w.Alive(host))) { state = 0; cool = 25f; return; }
-            float speed = 175 * S;
+            if (host == null || (!host.IsGround && !w.Alive(host))) { state = 0; cool = 20f; return; }
+            float maxSpeed = 190 * S;
             if (state == 1)
             {
                 chaseT += dt; t += dt;
-                if (target == null || acorns.List.IndexOf(target) < 0) { state = 0; cool = 20f; return; }
-                if (target.Resting && target.Host != host) { state = 0; cool = 15f; return; }   // spostata altrove: tornerà
+                if (target == null || acorns.List.IndexOf(target) < 0) { state = 0; cool = 15f; return; }
+                if (target.Resting && target.Host != host) { state = 0; cool = 10f; return; }   // spostata altrove
                 float tx = target.X;
                 dir = tx >= x ? 1 : -1;
-                x += dir * speed * dt;
-                if (Math.Abs(x - tx) < 12 * S && target.Resting)
+                float want = dir * maxSpeed * (Math.Abs(tx - x) < 60 * S ? 0.45f : 1f);
+                vx += (want - vx) * Math.Min(1f, dt * 7f);
+                x += vx * dt;
+                Hop(w, dt, 13 * S);
+                if (Math.Abs(x - tx) < 14 * S && target.Resting)
                 {
-                    state = 2; timer = w.Rand(2.5f, 5.5f); t = 0;
+                    state = 2; timer = w.Rand(2.6f, 5.5f); t = 0; vx = 0; hopT = -1f;
                     if (w.Sound != null) w.Sound.Play("crunch", 0.2f, Pan(w, x));
                 }
-                else if (chaseT > 16f) { state = 0; cool = 20f; return; }   // non la trova: se ne va
+                else if (chaseT > 16f) { state = 0; cool = 12f; return; }
             }
             else if (state == 2)
             {
                 timer -= dt; t += dt;
-                if (target == null || acorns.List.IndexOf(target) < 0) { state = 0; cool = 25f; return; }
-                if (!target.Resting) { state = 1; chaseT = 0; return; }                        // ghianda spostata: la segue
-                if (target.Host != host) { state = 0; cool = 15f; return; }
+                if (target == null || acorns.List.IndexOf(target) < 0) { state = 0; cool = 20f; return; }
+                if (!target.Resting) { state = 1; chaseT = 0; return; }
+                if (target.Host != host) { state = 0; cool = 10f; return; }
                 dir = target.X >= x ? 1 : -1;
-                x += (target.X + dir * 5 * S - x) * Math.Min(1f, dt * 3f);
-                target.Angle = (float)Math.Sin(t * 5.5f) * 0.35f;         // la rigira tra le zampe
+                float want = target.X + dir * 7 * S;
+                vx += ((want - x) * 6f - vx) * Math.Min(1f, dt * 8f);
+                x += vx * dt;
+                target.Angle = (float)Math.Sin(t * 5.5f) * 0.4f;         // la rigira tra le zampe
                 if (w.Sound != null && w.Chance(dt * 0.6f)) w.Sound.Play("crunch", 0.1f, Pan(w, x));
                 if (timer <= 0)
                 {
                     acorns.List.Remove(target);
                     w.Journal.Count("acorns", 1);
                     if (w.Time - logT > 240) { logT = w.Time; w.Journal.Log(DateTime.Now, Loc.T("A squirrel carried off an acorn.")); }
-                    state = 3; dir = -dir; t = 0;
+                    state = 3; dir = -dir; t = 0; vx = dir * 80 * S;
                     if (w.Sound != null) w.Sound.Play("crunch", 0.25f, Pan(w, x));
                 }
             }
             else if (state == 3)
             {
                 t += dt;
-                x += dir * speed * 1.2f * dt;
-                float edge = dir > 0 ? host.Right + 50 * S : host.Left - 50 * S;
-                if ((dir > 0 && x > edge) || (dir < 0 && x < edge)) { state = 0; target = null; cool = w.Rand(30, 90); }
-                else if (t > 22f) { state = 0; target = null; cool = 25f; }
+                float want = dir * maxSpeed * 1.15f;
+                vx += (want - vx) * Math.Min(1f, dt * 5f);
+                x += vx * dt;
+                Hop(w, dt, 15 * S);
+                float edge = dir > 0 ? host.Right + 60 * S : host.Left - 60 * S;
+                if ((dir > 0 && x > edge) || (dir < 0 && x < edge)) { state = 0; target = null; cool = w.Rand(18, 50); hopT = -1f; }
+                else if (t > 22f) { state = 0; target = null; cool = 15f; hopT = -1f; }
             }
-            y = host.Top - w.HeightAt(host, x) - 1;
+            float hop = 0;
+            if (hopT >= 0) hop = (float)Math.Sin(Math.PI * hopT) * hopH;
+            y = host.Top - w.HeightAt(host, x) - 1 - hop;
         }
 
-        // frame: 0 corsa A, 1 corsa B, 2 con ghianda in bocca, 3 seduto che traffica con la ghianda
+        // Salti: piccoli balzi in avanti, uno dopo l'altro, a terra ogni ~0.3 s.
+        void Hop(World w, float dt, float h)
+        {
+            if (hopT < 0) { hopT = 0; hopH = h * w.Rand(0.85f, 1.15f); }
+            hopT += dt / 0.3f;
+            if (hopT >= 1f) { hopT = -0.001f - 0.05f; }   // pausa breve a terra prima del salto dopo
+        }
+
+        // frames: 0..3 corsa (4 fasi), 4..5 seduto che traffica (2 fasi), 6..7 corsa con ghianda in bocca
         Pixels Sprite(int frame, float size)
         {
-            string key = "squirrel" + frame + ":" + (int)size;
+            string key = "sq2:" + frame + ":" + (int)size;
             Pixels p;
             if (cache.TryGetValue(key, out p)) return p;
-            int half = (int)Math.Ceiling(size * 0.95f) + 2;
+            int half = (int)Math.Ceiling(size * 1.25f) + 2;
             using (var b = new Bitmap(half * 2, half * 2, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
             {
                 using (var g = Graphics.FromImage(b))
@@ -397,55 +450,126 @@ namespace Autumn
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.TranslateTransform(half, half);
                     g.ScaleTransform(size, size);
-                    Color fur = LeafLook.Hex("B06028"), furD = LeafLook.Hex("8A4218"), belly = LeafLook.Hex("F0D9B5"), dark = LeafLook.Hex("3A2A1C");
-                    float bounce = frame == 1 ? -0.04f : 0f;
-                    float sit = frame == 3 ? -0.12f : 0f;
-                    // tail (big, behind)
+                    bool sit = frame == 4 || frame == 5;
+                    bool carry = frame >= 6;
+                    int runFrame = carry ? frame - 6 : (sit ? 0 : frame);
+                    float ph = runFrame / 4f * (float)Math.PI * 2;
+                    Color back = LeafLook.Hex("C86A2A"), mid = LeafLook.Hex("A9541F"), deep = LeafLook.Hex("7A3C16");
+                    Color belly = LeafLook.Hex("F4E4C6"), tailTip = LeafLook.Hex("E9A44E"), dark = LeafLook.Hex("2A1E14");
+
+                    // ---- coda a piuma (bezier) che si arriccia dietro la schiena
+                    float lift = sit ? -0.06f : (float)Math.Sin(ph) * 0.06f;
+                    float rootX = sit ? -0.18f : -0.16f, rootY = sit ? 0.22f : 0.10f;
                     using (var path = new GraphicsPath())
                     {
-                        path.AddBezier(-0.25f, -0.1f, -0.7f, -0.25f, -0.8f, 0.35f, -0.45f + bounce * 2, 0.55f);
-                        path.AddBezier(-0.45f, 0.55f, -0.3f, 0.25f, -0.2f, 0.1f, -0.1f, 0.02f);
-                        using (var br = new LinearGradientBrush(new PointF(-0.7f, -0.2f), new PointF(-0.3f, 0.5f), furD, fur))
+                        path.AddBezier(rootX, rootY, -0.62f, rootY + 0.24f, -0.96f, 0.02f, -0.86f, -0.34f + lift);
+                        path.AddBezier(-0.86f, -0.34f + lift, -0.80f, -0.66f + lift, -0.50f, -0.82f + lift, -0.34f, -0.60f + lift);
+                        path.AddBezier(-0.34f, -0.60f + lift, -0.28f, -0.44f + lift, -0.40f, -0.28f + lift, -0.50f, -0.16f + lift);
+                        path.AddBezier(-0.50f, -0.16f + lift, -0.42f, 0.00f + lift, -0.30f, 0.08f, rootX, rootY);
+                        path.CloseFigure();
+                        using (var br = new LinearGradientBrush(new PointF(rootX, rootY + 0.1f), new PointF(-0.85f, -0.78f + lift), deep, tailTip))
                             g.FillPath(br, path);
                     }
-                    // body + belly
-                    using (var br = new LinearGradientBrush(new PointF(0, -0.3f), new PointF(0, 0.3f), fur, furD))
-                        g.FillEllipse(br, -0.28f, -0.22f + bounce + sit, 0.56f, 0.44f - sit);
-                    using (var br = new SolidBrush(belly))
-                        g.FillEllipse(br, 0.0f, -0.02f + bounce + sit, 0.26f, 0.28f);
-                    // head
-                    using (var br = new SolidBrush(fur))
-                        g.FillEllipse(br, 0.16f, -0.42f + bounce + sit, 0.34f, 0.32f);
-                    using (var br = new SolidBrush(fur)) g.FillPolygon(br, new[] { new PointF(0.24f, -0.44f + bounce + sit), new PointF(0.28f, -0.58f + bounce + sit), new PointF(0.34f, -0.44f + bounce + sit) });
-                    using (var br = new SolidBrush(Color.FromArgb(255, 20, 16, 12))) g.FillEllipse(br, 0.40f, -0.34f + bounce + sit, 0.05f, 0.05f);
-                    using (var br = new SolidBrush(dark)) g.FillEllipse(br, 0.47f, -0.30f + bounce + sit, 0.045f, 0.04f);
-                    // paws / legs
-                    using (var pen = new Pen(furD, 0.05f))
+                    // riflesso chiaro e pelo sulla piuma
+                    using (var pen = new Pen(Color.FromArgb(130, 255, 228, 174), 0.05f))
                     {
                         pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
-                        float sw = frame == 1 ? 0.04f : -0.04f;
-                        if (frame == 3)
+                        g.DrawBezier(pen, -0.42f, 0.02f, -0.72f, -0.10f, -0.80f, -0.42f + lift, -0.58f, -0.64f + lift);
+                    }
+                    using (var pen = new Pen(Color.FromArgb(110, 92, 48, 22), 0.022f))
+                    {
+                        pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
+                        g.DrawBezier(pen, -0.58f, 0.06f, -0.78f, -0.06f, -0.88f, -0.28f + lift, -0.82f, -0.46f + lift);
+                        g.DrawBezier(pen, -0.46f, 0.10f, -0.66f, 0.02f, -0.78f, -0.16f + lift, -0.74f, -0.34f + lift);
+                    }
+
+                    float bodyY, hx, hy;
+                    if (sit)
+                    {
+                        // seduto: corpo eretto, coscia grande, testa alta
+                        bodyY = 0.06f;
+                        using (var br = new LinearGradientBrush(new PointF(0, -0.25f), new PointF(0, 0.4f), back, deep))
+                            g.FillEllipse(br, -0.20f, -0.24f, 0.42f, 0.58f);
+                        using (var br = new SolidBrush(belly))
+                            g.FillEllipse(br, 0.02f, -0.08f, 0.22f, 0.34f);
+                        using (var br = new LinearGradientBrush(new PointF(-0.1f, 0.2f), new PointF(0.2f, 0.5f), back, deep))
+                            g.FillEllipse(br, -0.10f, 0.20f, 0.38f, 0.26f);
+                        using (var br = new SolidBrush(mid))
+                            g.FillEllipse(br, 0.10f, 0.38f, 0.28f, 0.085f);
+                        hx = 0.14f; hy = -0.36f;
+                        // zampe anteriori verso la ghianda, che si alternano
+                        using (var pen = new Pen(mid, 0.08f))
                         {
-                            // zampe anteriori tese verso la ghianda
-                            float wig = (float)Math.Sin(frame * 1.0) * 0.01f;
-                            g.DrawLine(pen, 0.2f, 0.02f, 0.4f, 0.1f + wig);
-                            g.DrawLine(pen, 0.18f, 0.12f, 0.38f, 0.2f - wig);
-                            g.DrawLine(pen, -0.12f, 0.2f, -0.02f, 0.3f);
-                        }
-                        else
-                        {
-                            g.DrawLine(pen, 0.1f, 0.2f + bounce, 0.18f + sw, 0.32f);
-                            g.DrawLine(pen, -0.1f, 0.2f + bounce, -0.14f - sw, 0.32f);
+                            pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
+                            float pw = frame == 4 ? 0.0f : 0.035f;
+                            g.DrawLine(pen, 0.14f, -0.06f, 0.40f, 0.02f + pw);
+                            g.DrawLine(pen, 0.10f, 0.04f, 0.36f, 0.16f - pw);
+                            using (var br = new SolidBrush(deep))
+                            {
+                                g.FillEllipse(br, 0.36f, -0.02f + pw, 0.09f, 0.07f);
+                                g.FillEllipse(br, 0.32f, 0.12f - pw, 0.09f, 0.07f);
+                            }
                         }
                     }
-                    if (frame == 2)
+                    else
                     {
-                        // acorn held at the mouth
-                        using (var br = new SolidBrush(LeafLook.Hex("C98A3E"))) g.FillEllipse(br, 0.52f, -0.3f + bounce, 0.13f, 0.16f);
-                        using (var br = new SolidBrush(LeafLook.Hex("6B4A26"))) g.FillEllipse(br, 0.51f, -0.34f + bounce, 0.15f, 0.07f);
+                        // in corsa: corpo allungato che oscilla, coscia e piede in movimento
+                        bodyY = 0.02f + (float)Math.Sin(ph * 2) * 0.03f;
+                        using (var br = new LinearGradientBrush(new PointF(0, bodyY - 0.3f), new PointF(0, bodyY + 0.3f), back, deep))
+                            g.FillEllipse(br, -0.34f, bodyY - 0.24f, 0.68f, 0.46f);
+                        using (var br = new SolidBrush(belly))
+                            g.FillEllipse(br, 0.06f, bodyY + 0.04f, 0.24f, 0.19f);
+                        float legA = (float)Math.Sin(ph) * 0.14f;
+                        using (var br = new LinearGradientBrush(new PointF(-0.1f, 0.1f), new PointF(0.15f, 0.4f), back, deep))
+                            g.FillEllipse(br, -0.16f, bodyY + 0.04f, 0.36f, 0.25f);
+                        using (var br = new SolidBrush(mid))
+                            g.FillEllipse(br, 0.04f + legA, bodyY + 0.23f, 0.30f, 0.085f);
+                        hx = 0.32f; hy = -0.24f + bodyY;
+                        // zampe anteriori a passo alterno
+                        using (var pen = new Pen(mid, 0.075f))
+                        {
+                            pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
+                            float sw = (float)Math.Sin(ph) * 0.11f;
+                            g.DrawLine(pen, 0.16f, bodyY + 0.08f, 0.30f + sw, bodyY + 0.25f);
+                            g.DrawLine(pen, 0.10f, bodyY + 0.10f, 0.22f - sw, bodyY + 0.27f);
+                        }
+                    }
+
+                    // ---- testa (comune): muso, guancia chiara, orecchie col ciuffo, occhio, naso, baffi
+                    using (var br = new LinearGradientBrush(new PointF(hx, hy - 0.2f), new PointF(hx + 0.1f, hy + 0.2f), back, mid))
+                        g.FillEllipse(br, hx - 0.17f, hy - 0.155f, 0.35f, 0.31f);
+                    using (var br = new SolidBrush(belly))
+                        g.FillEllipse(br, hx + 0.03f, hy - 0.01f, 0.20f, 0.16f);
+                    using (var br = new SolidBrush(mid))
+                    {
+                        g.FillPolygon(br, new[] { new PointF(hx - 0.10f, hy - 0.12f), new PointF(hx - 0.08f, hy - 0.34f), new PointF(hx + 0.0f, hy - 0.14f) });
+                        g.FillPolygon(br, new[] { new PointF(hx + 0.01f, hy - 0.14f), new PointF(hx + 0.07f, hy - 0.33f), new PointF(hx + 0.12f, hy - 0.12f) });
+                    }
+                    // ciuffi delle orecchie
+                    using (var pen = new Pen(deep, 0.03f))
+                    {
+                        pen.StartCap = LineCap.Round;
+                        g.DrawLine(pen, hx - 0.08f, hy - 0.33f, hx - 0.09f, hy - 0.42f);
+                        g.DrawLine(pen, hx + 0.07f, hy - 0.32f, hx + 0.08f, hy - 0.41f);
+                    }
+                    using (var br = new SolidBrush(dark)) g.FillEllipse(br, hx + 0.08f, hy - 0.08f, 0.065f, 0.068f);
+                    using (var br = new SolidBrush(Color.FromArgb(255, 255, 255, 255))) g.FillEllipse(br, hx + 0.10f, hy - 0.062f, 0.024f, 0.024f);
+                    using (var br = new SolidBrush(dark)) g.FillEllipse(br, hx + 0.20f, hy - 0.02f, 0.05f, 0.045f);
+                    using (var pen = new Pen(deep, 0.018f))
+                    {
+                        pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round;
+                        g.DrawBezier(pen, hx + 0.17f, hy + 0.05f, hx + 0.21f, hy + 0.085f, hx + 0.25f, hy + 0.085f, hx + 0.28f, hy + 0.06f);   // bocca
+                        g.DrawLine(pen, hx + 0.21f, hy + 0.03f, hx + 0.34f, hy + 0.06f);
+                        g.DrawLine(pen, hx + 0.21f, hy + 0.035f, hx + 0.33f, hy + 0.11f);
+                    }
+                    if (carry)
+                    {
+                        using (var br = new SolidBrush(LeafLook.Hex("C98A3E"))) g.FillEllipse(br, hx + 0.25f, hy + 0.02f, 0.16f, 0.18f);
+                        using (var br = new SolidBrush(LeafLook.Hex("6B4A26"))) g.FillEllipse(br, hx + 0.24f, hy - 0.025f, 0.18f, 0.08f);
+                        using (var pen = new Pen(LeafLook.Hex("5A3E20"), 0.025f)) { pen.StartCap = LineCap.Round; g.DrawLine(pen, hx + 0.33f, hy - 0.01f, hx + 0.35f, hy - 0.08f); }
                     }
                 }
-                p = Pixels.From(b, half, half + size * 0.32f);
+                p = Pixels.From(b, half, half + size * 0.30f);
             }
             cache[key] = p;
             return p;
@@ -454,8 +578,11 @@ namespace Autumn
         public override void Paint(Surface s, World w, Rectangle area, List<Rectangle> drawn)
         {
             if (state == 0) return;
-            float size = 26 * w.S;
-            int frame = state == 2 ? 3 : state == 3 ? 2 : ((int)(t * 9) % 2);
+            float size = 34 * w.S;
+            int frame;
+            if (state == 2) frame = ((int)(t * 2.2f) % 2) == 0 ? 4 : 5;
+            else if (state == 3) frame = 6 + ((int)(t * 11) % 2);
+            else frame = ((int)(t * 13) % 4 + 4) % 4;
             var p = Sprite(frame, size);
             float sx = dir >= 0 ? 1f : -1f;
             var m = new float[6];
