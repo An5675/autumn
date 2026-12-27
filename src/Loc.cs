@@ -479,6 +479,8 @@ namespace Autumn
             RowIt("last frame error", "ultimo errore frame");
             RowIt("acorn dispenser", "distributore di ghiande");
             RowIt("bird feeder", "mangiatoia");
+            RowIt("Show acorn dispenser", "Mostra distributore di ghiande");
+            RowIt("Show bird feeder", "Mostra mangiatoia per uccelli");
             RowIt("visible", "visibile");
             RowIt("next launch", "prossimo lancio");
             RowIt("memory", "memoria");

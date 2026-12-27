@@ -215,7 +215,7 @@ namespace Autumn
             // Su cosa posarsi: un'icona del desktop, oppure un bordo finestra (finestre preferite alla taskbar).
             Bird b = null;
             var wd = w.Get<Widgets>();
-            if (wd != null && wd.FeederOn(w) && w.Chance(0.4f))
+            if (wd != null && wd.FeederActive(w) && w.Chance(0.4f))
             {
                 var fr = wd.FeederRect(w);
                 b = new Bird { Species = w.Rng.Next(3), Size = w.Rand(22, 27) * S, Host = null, Feed = true, FeedRect = fr };
@@ -253,7 +253,7 @@ namespace Autumn
             if (b.Feed)
             {
                 var wd = w.Get<Widgets>();
-                if (wd == null || !wd.FeederOn(w) || wd.FeederRect(w) != b.FeedRect) { b.State = 2; return; }
+                if (wd == null || !wd.FeederActive(w) || wd.FeederRect(w) != b.FeedRect) { b.State = 2; return; }
                 tx = b.TargetX; ty = wd.FeederTrayY(w) - 2 * S;
             }
             else if (b.IconIdx >= 0) { tx = b.TargetX; ty = b.Icon.Top - 2 * S; }
@@ -285,7 +285,7 @@ namespace Autumn
             bool onIcon = b.IconIdx >= 0;
             bool onFeed = b.Feed;
             var wd = onFeed ? w.Get<Widgets>() : null;
-            if (onFeed && (wd == null || !wd.FeederOn(w) || wd.FeederRect(w) != b.FeedRect)) { b.State = 2; return; }
+            if (onFeed && (wd == null || !wd.FeederActive(w) || wd.FeederRect(w) != b.FeedRect)) { b.State = 2; return; }
             WinInfo h = b.Host;
             bool startled;
             if (onFeed) startled = w.Weather.Precip > 0.2f;

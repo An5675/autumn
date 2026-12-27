@@ -22,8 +22,34 @@ namespace Autumn
 
         public Widgets() { Layer = 15; }
 
-        public bool DispenserOn(World w) { return w.Sky.Season == Season.Autumn && !w.Stopping; }
-        public bool FeederOn(World w) { return (w.Sky.Season == Season.Spring || w.Sky.Season == Season.Summer) && !w.Stopping; }
+        // 0 = automatico (nella sua stagione), 1 = mostrato sempre, 2 = nascosto
+        public int DispOverride, FeedOverride;
+
+        public bool DispSeason(World w) { return w.Sky.Season == Season.Autumn; }
+        public bool FeedSeason(World w) { return w.Sky.Season == Season.Spring || w.Sky.Season == Season.Summer; }
+        public bool DispenserOn(World w) { return !w.Stopping && DispOverride != 2 && (DispOverride == 1 || DispSeason(w)); }
+        public bool FeederOn(World w) { return !w.Stopping && FeedOverride != 2 && (FeedOverride == 1 || FeedSeason(w)); }
+        public bool FeederActive(World w) { return FeederOn(w) && FeedSeason(w); }
+
+        public void SetDispVisible(World w, bool on)
+        {
+            DispOverride = on ? (DispSeason(w) ? 0 : 1) : 2;
+            SaveMode(w);
+        }
+
+        public void SetFeedVisible(World w, bool on)
+        {
+            FeedOverride = on ? (FeedSeason(w) ? 0 : 1) : 2;
+            SaveMode(w);
+        }
+
+        void SaveMode(World w)
+        {
+            var x = w.Journal.Extra;
+            x["dispOv"] = DispOverride.ToString();
+            x["feedOv"] = FeedOverride.ToString();
+            w.Journal.Dirty = true;
+        }
 
         public Rectangle DispenserRect(World w)
         {
@@ -75,6 +101,9 @@ namespace Autumn
             if (x.TryGetValue("dispY", out v) && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out f)) DispY = f;
             if (x.TryGetValue("feedX", out v) && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out f)) FeedX = f;
             if (x.TryGetValue("feedY", out v) && float.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out f)) FeedY = f;
+            int ov;
+            if (x.TryGetValue("dispOv", out v) && int.TryParse(v, out ov)) DispOverride = Math.Max(0, Math.Min(2, ov));
+            if (x.TryGetValue("feedOv", out v) && int.TryParse(v, out ov)) FeedOverride = Math.Max(0, Math.Min(2, ov));
         }
 
         void Save(World w)
@@ -126,7 +155,7 @@ namespace Autumn
                 {
                     charging = false;
                     var ac = w.Get<Acorns>();
-                    if (onDisp && ac != null && ac.List.Count == 0)
+                    if (onDisp && DispSeason(w) && ac != null && ac.List.Count == 0)
                     {
                         float power = 0.12f + 0.88f * charge;
                         float side = w.Chance(0.5f) ? -1f : 1f;

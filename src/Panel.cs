@@ -17,7 +17,8 @@ namespace Autumn
         readonly List<Slider> sliders = new List<Slider>();
         readonly Button copyBtn;
         readonly ComboBox snowStyle;
-        readonly CheckBox fps30;
+        readonly CheckBox fps30, chkDisp, chkFeed;
+        bool updating;
         readonly float k = 1f;                  // scala DPI (1 a 96 dpi, 2 a 200%)
         int y;
         const int W = 800, Pad = 12;
@@ -112,7 +113,33 @@ namespace Autumn
             fps30.Location = new Point(S(Pad), y);
             fps30.CheckedChanged += delegate { app.Fps30 = fps30.Checked; app.SaveSettings(); };
             Controls.Add(fps30);
-            y += fps30.Height + S(10);
+            y += fps30.Height + S(6);
+
+            chkDisp = new CheckBox();
+            chkDisp.Text = Loc.T("Show acorn dispenser");
+            chkDisp.AutoSize = true;
+            chkDisp.Location = new Point(S(Pad), y);
+            chkDisp.CheckedChanged += delegate
+            {
+                if (updating) return;
+                var wd = app.W.Get<Widgets>();
+                if (wd != null) wd.SetDispVisible(app.W, chkDisp.Checked);
+            };
+            Controls.Add(chkDisp);
+            y += chkDisp.Height + S(6);
+
+            chkFeed = new CheckBox();
+            chkFeed.Text = Loc.T("Show bird feeder");
+            chkFeed.AutoSize = true;
+            chkFeed.Location = new Point(S(Pad), y);
+            chkFeed.CheckedChanged += delegate
+            {
+                if (updating) return;
+                var wd = app.W.Get<Widgets>();
+                if (wd != null) wd.SetFeedVisible(app.W, chkFeed.Checked);
+            };
+            Controls.Add(chkFeed);
+            y += chkFeed.Height + S(10);
 
             var reset = new Button();
             reset.Text = Loc.T("Reset defaults");
@@ -260,6 +287,14 @@ namespace Autumn
             long ws = 0, gc = 0;
             try { ws = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64 / 1048576; gc = GC.GetTotalMemory(false) / 1048576; } catch (Exception) { }
             sb.AppendLine(Loc.T("memory") + ": " + ws + " MB (" + Loc.T("managed") + " " + gc + " MB)");
+            var wdg = w.Get<Widgets>();
+            if (wdg != null)
+            {
+                updating = true;
+                chkDisp.Checked = wdg.DispenserOn(w);
+                chkFeed.Checked = wdg.FeederOn(w);
+                updating = false;
+            }
             string text = sb.ToString();
             if (state.Text == text) return;
             // Il testo cambia 4 volte al secondo: conserva la posizione di scorrimento/il cursore.
