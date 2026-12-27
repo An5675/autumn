@@ -184,7 +184,7 @@ namespace Autumn
     {
         public class Acorn
         {
-            public float X, Y, Prev, Vy, Vx, Angle, Spin, Size, RestSince;
+            public float X, Y, Prev, Vy, Vx, Angle, Spin, Size, RestSince, RestAngle;
             public bool Resting; public WinInfo Host; public float RelX;
             public int Bounces;
         }
@@ -281,6 +281,8 @@ namespace Autumn
                     {
                         a.Resting = true; a.Host = hit.Host; a.RelX = a.X - hit.Host.Left;
                         a.Y = top - a.Size * 0.45f; a.Vy = 0; a.Vx = 0; a.Spin = 0; a.RestSince = w.Time;
+                        // si appoggia di fianco, coricata su un lato (non in piedi)
+                        a.Angle = a.RestAngle = (w.Chance(0.5f) ? 1f : -1f) * ((float)Math.PI / 2 + w.Rand(-0.22f, 0.22f));
                     }
                 }
                 else if (a.Y > w.Virt.Bottom + 40 * S) List.RemoveAt(i);
@@ -398,7 +400,7 @@ namespace Autumn
                 float want = target.X - dir * 9 * S;      // fermo di fianco, girato verso la ghianda
                 vx += ((want - x) * 6f - vx) * Math.Min(1f, dt * 8f);
                 x += vx * dt;
-                target.Angle = (float)Math.Sin(t * 5.5f) * 0.4f;         // la rigira tra le zampe
+                target.Angle = target.RestAngle + (float)Math.Sin(t * 5.5f) * 0.35f;   // la rigira tra le zampe
                 if (w.Sound != null && w.Chance(dt * 0.6f)) w.Sound.Play("crunch", 0.1f, Pan(w, x));
                 if (timer <= 0)
                 {
