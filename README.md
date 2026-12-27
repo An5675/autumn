@@ -34,8 +34,9 @@ original idea, artwork and simulation goes to its author.
 
 ## Download and run
 
-Download `Autumn-windows-x64.zip` from the [latest release](https://github.com/An5675/autumn/releases/latest),
-unpack it in a folder and run `Autumn.exe` (keep `autumn_gpu.dll` next to it). You need Windows 10 or
+Download `Autumn-windows-x64.zip` from the [latest release](https://github.com/An5675/autumn/releases/latest)
+(it contains only `Autumn.exe`, `autumn_gpu.dll`, `README.md`, `LICENSE`), unpack it in a folder and
+run `Autumn.exe` (keep `autumn_gpu.dll` next to it). You need Windows 10 or
 11 and nothing else. The leaves start falling right away, and the menu is the maple leaf in the
 notification area.
 

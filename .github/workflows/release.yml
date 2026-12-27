@@ -40,5 +40,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${{ github.ref_name }}" `
-            Autumn-windows-x64.zip dist\Autumn.exe dist\autumn_gpu.dll `
+            Autumn-windows-x64.zip `
             --title "Autumn ${{ github.ref_name }}" --generate-notes

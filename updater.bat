@@ -8,7 +8,7 @@ if exist ".git" (
     goto :build
   )
 )
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $root=(Get-Location).Path; $u='https://codeload.github.com/An5675/autumn/zip/refs/heads/main'; $z=Join-Path $env:TEMP 'autumn-main.zip'; $d=Join-Path $env:TEMP 'autumn-upd'; Invoke-WebRequest -UseBasicParsing -Uri $u -OutFile $z; if (Test-Path $d) { Remove-Item -Recurse -Force $d }; Expand-Archive -Force $z $d; $src=Join-Path $d 'autumn-main'; Copy-Item -Force (Join-Path $src 'src\*') (Join-Path $root 'src'); foreach ($f in 'README.md','present.cpp','build_dll.bat','updater.bat','LICENSE','build.ps1','autumn_gpu.dll') { $p=Join-Path $src $f; if (Test-Path $p) { Copy-Item -Force $p $root } }" || goto :fail
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $root=(Get-Location).Path; $u='https://codeload.github.com/An5675/autumn/zip/refs/heads/main'; $z=Join-Path $env:TEMP 'autumn-main.zip'; $d=Join-Path $env:TEMP 'autumn-upd'; Invoke-WebRequest -UseBasicParsing -Uri $u -OutFile $z; if (Test-Path $d) { Remove-Item -Recurse -Force $d }; Expand-Archive -Force $z $d; $src=Join-Path $d 'autumn-main'; $sd=Join-Path $root 'src'; if (-not (Test-Path $sd)) { New-Item -ItemType Directory -Force $sd | Out-Null }; Copy-Item -Force (Join-Path $src 'src\*') $sd; foreach ($f in 'README.md','present.cpp','build_dll.bat','updater.bat','LICENSE','build.ps1','autumn_gpu.dll') { $p=Join-Path $src $f; if (Test-Path $p) { Copy-Item -Force $p $root } }" || goto :fail
 :build
 powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 || goto :fail
 echo.
