@@ -40,6 +40,7 @@ namespace Autumn
         public string pLastError = "";
         ToolStripMenuItem titleItem, pauseItem, densityItem, endItem;
         ToolStripMenuItem[] seasonItems, weatherItems, timeItems, soundItems, langItems;
+        ToolStripMenuItem startupItem;
         DiagPanel panel;
         public World W { get { return world; } }
         public bool Paused { get { return paused; } }
@@ -197,6 +198,12 @@ namespace Autumn
             menu.Items.Add(sound);
             pauseItem = new ToolStripMenuItem(Loc.T("Pause"), null, delegate { paused = !paused; });
             menu.Items.Add(pauseItem);
+            startupItem = new ToolStripMenuItem(Loc.T("Start with Windows"), null, delegate
+            {
+                SetAutostart(!AutostartOn());
+                RefreshMenu();
+            });
+            menu.Items.Add(startupItem);
             var language = new ToolStripMenuItem(Loc.T("Language"));
             langItems = new ToolStripMenuItem[Loc.Codes.Length];
             for (int i = 0; i < Loc.Codes.Length; i++)
@@ -227,6 +234,7 @@ namespace Autumn
                 for (int i = 0; i < langItems.Length; i++) langItems[i].Checked = Loc.Codes[i] == Loc.Language;
             densityItem.Text = world.Density > 1.4f ? Loc.T("Fewer leaves") : Loc.T("More leaves");
             pauseItem.Checked = paused;
+            startupItem.Checked = AutostartOn();
             endItem.Text = Loc.EndSeason(sky.Season);
         }
 
@@ -333,6 +341,33 @@ namespace Autumn
             x["volWind"] = audio.VolWind.ToString("R", CultureInfo.InvariantCulture);
             x["volCrickets"] = audio.VolCrickets.ToString("R", CultureInfo.InvariantCulture);
             world.Journal.Dirty = true;
+        }
+
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string RunName = "Autumn";
+
+        bool AutostartOn()
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(RunKey, false))
+                    return k != null && k.GetValue(RunName) != null;
+            }
+            catch (Exception) { return false; }
+        }
+
+        void SetAutostart(bool on)
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(RunKey))
+                {
+                    if (k == null) return;
+                    if (on) k.SetValue(RunName, "\"" + Application.ExecutablePath + "\"");
+                    else k.DeleteValue(RunName, false);
+                }
+            }
+            catch (Exception ex) { Log("autostart error: " + ex.Message); }
         }
 
         void SetLanguage(string lang)

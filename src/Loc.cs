@@ -453,6 +453,7 @@ namespace Autumn
             RowIt("Wind volume", "Volume vento");
             RowIt("30 fps cap", "Limite 30 fps");
             RowIt("Mouse wind", "Vento del mouse");
+            RowIt("Start with Windows", "Avvio con Windows");
         }
     }
 }
