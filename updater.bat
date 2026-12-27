@@ -2,6 +2,13 @@
 setlocal
 cd /d "%~dp0"
 echo Updating Autumn from github.com/An5675/autumn ...
+tasklist /FI "IMAGENAME eq Autumn.exe" 2>nul | find /I "Autumn.exe" >nul
+if not errorlevel 1 (
+  echo.
+  echo Autumn is running: close it first ^(tray leaf -^> Let autumn end^), then run this again.
+  pause
+  exit /b 1
+)
 if exist ".git" (
   where git >nul 2>nul && (
     git pull --ff-only || goto :fail
