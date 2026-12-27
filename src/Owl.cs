@@ -13,7 +13,7 @@ namespace Autumn
         int state;               // 0 assente, 1 posato, 2 in volo
         WinInfo host; int corner;
         float x, y, t;
-        float flyT, flyDur, fromX, fromY, toX, toY;
+        float flyT, flyDur, fromX, fromY, toX, toY, flyAng;
         WinInfo toHost; int toCorner;
         float hootT, arriveT, spawnT = 20f, cool;
         bool tonight, wasNight;
@@ -124,6 +124,7 @@ namespace Autumn
                     mon = toMon; minY = toMon.Top + 50 * S;
                     float dist = (float)Math.Sqrt((toX - fromX) * (toX - fromX) + (toY - fromY) * (toY - fromY));
                     flyDur = Math.Max(0.6f, dist / (520 * S) + 0.35f);
+                    flyAng = (float)Math.Atan2(toY - fromY, toX - fromX);
                     flyT = 0; state = 2; t = 0;
                     if (w.Sound != null) w.Sound.Play("whoosh", 0.32f, Pan(w, x));
                 }
@@ -143,8 +144,19 @@ namespace Autumn
             {
                 flyT += dt; t += dt;
                 float u = Math.Min(1f, flyT / flyDur);
-                x = fromX + (toX - fromX) * u;
-                y = fromY + (toY - fromY) * u - (float)Math.Sin(Math.PI * u) * 90 * S;
+                float nx = fromX + (toX - fromX) * u;
+                float ny = fromY + (toY - fromY) * u - (float)Math.Sin(Math.PI * u) * 90 * S;
+                float vx = nx - x, vy = ny - y;
+                if (vx * vx + vy * vy > 0.01f)
+                {
+                    float want = (float)Math.Atan2(vy, vx);
+                    // interpolazione angolare lungo il verso piu' corto
+                    float d = want - flyAng;
+                    while (d > Math.PI) d -= (float)(2 * Math.PI);
+                    while (d < -Math.PI) d += (float)(2 * Math.PI);
+                    flyAng += d * Math.Min(1f, dt * 9f);
+                }
+                x = nx; y = ny;
                 if (u >= 1f)
                 {
                     host = toHost; corner = toCorner; x = toX; y = toY; state = 1; arriveT = 0; hootT = w.Rand(5f, 16f);
@@ -158,7 +170,7 @@ namespace Autumn
         Pixels Sprite(int frame, float S)
         {
             bool fly = frame >= 2;
-            int pw = (int)Math.Ceiling((fly ? 64 : 42) * S), ph = (int)Math.Ceiling((fly ? 40 : 48) * S);
+            int pw = (int)Math.Ceiling((fly ? 46 : 42) * S), ph = (int)Math.Ceiling((fly ? 62 : 48) * S);
             string key = "owl2-" + frame + ":" + pw + "x" + ph;
             Pixels p;
             if (cache.TryGetValue(key, out p)) return p;
@@ -242,43 +254,57 @@ namespace Autumn
                     }
                     else
                     {
-                        // planata: ali distese e ferme (frame 2 piatte, frame 3 leggermente arcuite = planata morbida)
+                        // planata vista di tre quarti dall'alto: muso verso destra, ali distese di traverso
                         bool arc = frame == 3;
-                        using (var br = new LinearGradientBrush(new PointF(0, 0.25f), new PointF(0, 0.75f), greyA, greyB))
+                        float sweep = arc ? 0.05f : 0.02f;
+                        // ali (dorso grigio con punte scure e "dita" delle penne)
+                        using (var br = new LinearGradientBrush(new PointF(0.55f, 0.5f), new PointF(0.5f, arc ? 0.98f : 0.94f), greyA, greyB))
                         {
-                            float tip = arc ? 0.78f : 0.70f;
-                            g.FillPolygon(br, new[] { new PointF(0.47f, 0.46f), new PointF(0.02f, arc ? 0.52f : 0.36f), new PointF(0.20f, tip - 0.16f), new PointF(0.48f, 0.56f) });
-                            g.FillPolygon(br, new[] { new PointF(0.53f, 0.46f), new PointF(0.98f, arc ? 0.52f : 0.36f), new PointF(0.80f, tip - 0.16f), new PointF(0.52f, 0.56f) });
+                            g.FillPolygon(br, new[]
+                            {
+                                new PointF(0.62f, 0.44f), new PointF(0.44f - sweep, 0.16f), new PointF(0.34f - sweep * 2, 0.07f),
+                                new PointF(0.27f - sweep * 2, 0.10f), new PointF(0.31f - sweep, 0.20f), new PointF(0.50f, 0.46f)
+                            });
+                            g.FillPolygon(br, new[]
+                            {
+                                new PointF(0.62f, 0.56f), new PointF(0.44f - sweep, 0.84f), new PointF(0.34f - sweep * 2, 0.93f),
+                                new PointF(0.27f - sweep * 2, 0.90f), new PointF(0.31f - sweep, 0.80f), new PointF(0.50f, 0.54f)
+                            });
                         }
-                        // penne d'ala scure in punta
                         using (var br = new SolidBrush(dark))
                         {
-                            g.FillPolygon(br, new[] { new PointF(0.10f, arc ? 0.50f : 0.40f), new PointF(0.02f, arc ? 0.52f : 0.36f), new PointF(0.16f, arc ? 0.56f : 0.45f) });
-                            g.FillPolygon(br, new[] { new PointF(0.90f, arc ? 0.50f : 0.40f), new PointF(0.98f, arc ? 0.52f : 0.36f), new PointF(0.84f, arc ? 0.56f : 0.45f) });
+                            g.FillPolygon(br, new[] { new PointF(0.345f - sweep * 2, 0.095f), new PointF(0.27f - sweep * 2, 0.10f), new PointF(0.30f - sweep, 0.155f) });
+                            g.FillPolygon(br, new[] { new PointF(0.345f - sweep * 2, 0.905f), new PointF(0.27f - sweep * 2, 0.90f), new PointF(0.30f - sweep, 0.845f) });
                         }
+                        // barra scura sull'ala
+                        using (var pen = new Pen(Color.FromArgb(120, 40, 36, 30), 0.03f))
+                        {
+                            pen.StartCap = LineCap.Round;
+                            g.DrawLine(pen, 0.56f, 0.42f, 0.37f, 0.15f);
+                            g.DrawLine(pen, 0.56f, 0.58f, 0.37f, 0.85f);
+                        }
+                        // coda a ventaglio dietro
+                        using (var br = new SolidBrush(greyB))
+                            g.FillPolygon(br, new[] { new PointF(0.27f, 0.44f), new PointF(0.10f, 0.36f), new PointF(0.07f, 0.5f), new PointF(0.10f, 0.64f), new PointF(0.27f, 0.56f) });
                         // corpo allungato
-                        using (var br = new LinearGradientBrush(new PointF(0.5f, 0.3f), new PointF(0.5f, 0.85f), greyA, greyB))
-                            g.FillEllipse(br, 0.40f, 0.36f, 0.20f, 0.44f);
-                        using (var br = new SolidBrush(belly)) g.FillEllipse(br, 0.445f, 0.50f, 0.11f, 0.25f);
-                        // testa con ciuffi e sguardo truce
+                        using (var br = new LinearGradientBrush(new PointF(0.3f, 0.5f), new PointF(0.9f, 0.5f), greyB, greyA))
+                            g.FillEllipse(br, 0.26f, 0.38f, 0.52f, 0.24f);
+                        // groppone chiaro
+                        using (var br = new SolidBrush(belly)) g.FillEllipse(br, 0.32f, 0.44f, 0.26f, 0.12f);
+                        // testa di tre quarti, con ciuffi e occhi gialli socchiusi
                         using (var br = new SolidBrush(greyB))
                         {
-                            g.FillPolygon(br, new[] { new PointF(0.40f, 0.34f), new PointF(0.36f, 0.20f), new PointF(0.48f, 0.28f) });
-                            g.FillPolygon(br, new[] { new PointF(0.60f, 0.34f), new PointF(0.64f, 0.20f), new PointF(0.52f, 0.28f) });
+                            g.FillPolygon(br, new[] { new PointF(0.70f, 0.40f), new PointF(0.68f, 0.28f), new PointF(0.80f, 0.34f) });
+                            g.FillPolygon(br, new[] { new PointF(0.74f, 0.60f), new PointF(0.76f, 0.70f), new PointF(0.83f, 0.60f) });
                         }
-                        using (var br = new SolidBrush(greyA)) g.FillEllipse(br, 0.39f, 0.24f, 0.22f, 0.21f);
-                        using (var br = new SolidBrush(LeafLook.Hex("BDB6A2"))) g.FillEllipse(br, 0.415f, 0.265f, 0.17f, 0.15f);
-                        using (var br = new SolidBrush(eye)) { g.FillEllipse(br, 0.425f, 0.295f, 0.06f, 0.06f); g.FillEllipse(br, 0.515f, 0.295f, 0.06f, 0.06f); }
-                        using (var br = new SolidBrush(dark)) { g.FillEllipse(br, 0.442f, 0.31f, 0.026f, 0.026f); g.FillEllipse(br, 0.532f, 0.31f, 0.026f, 0.026f); }
-                        using (var br = new SolidBrush(dark))
-                        {
-                            g.FillPolygon(br, new[] { new PointF(0.405f, 0.265f), new PointF(0.50f, 0.31f), new PointF(0.405f, 0.30f) });
-                            g.FillPolygon(br, new[] { new PointF(0.595f, 0.265f), new PointF(0.50f, 0.31f), new PointF(0.595f, 0.30f) });
-                        }
-                        using (var br = new SolidBrush(beak)) g.FillPolygon(br, new[] { new PointF(0.478f, 0.345f), new PointF(0.522f, 0.345f), new PointF(0.5f, 0.42f) });
+                        using (var br = new SolidBrush(greyA)) g.FillEllipse(br, 0.70f, 0.35f, 0.24f, 0.30f);
+                        using (var br = new SolidBrush(LeafLook.Hex("BDB6A2"))) g.FillEllipse(br, 0.74f, 0.38f, 0.16f, 0.24f);
+                        using (var br = new SolidBrush(eye)) { g.FillEllipse(br, 0.80f, 0.40f, 0.055f, 0.055f); g.FillEllipse(br, 0.80f, 0.54f, 0.055f, 0.055f); }
+                        using (var br = new SolidBrush(dark)) { g.FillEllipse(br, 0.815f, 0.415f, 0.026f, 0.026f); g.FillEllipse(br, 0.815f, 0.555f, 0.026f, 0.026f); }
+                        using (var br = new SolidBrush(beak)) g.FillPolygon(br, new[] { new PointF(0.90f, 0.47f), new PointF(0.97f, 0.50f), new PointF(0.90f, 0.53f) });
                     }
                 }
-                p = Pixels.From(b, pw / 2f, ph - 2f);
+                p = Pixels.From(b, fly ? pw * 0.52f : pw / 2f, fly ? ph * 0.5f : ph - 2f);
             }
             cache[key] = p;
             return p;
@@ -289,16 +315,29 @@ namespace Autumn
             if (state == 0) return;
             float S = w.S;
             int frame;
-            if (state == 2) frame = 2 + (((int)(t * 1.6f)) & 1);       // planata: altalenata lenta, non battito
-            else frame = ((int)(t * 0.35f) % 5 == 0) ? 1 : 0;      // ogni tanto chiude gli occhi
+            if (state == 2) frame = 2 + (((int)(t * 1.6f)) & 1);
+            else frame = ((int)(t * 0.35f) % 5 == 0) ? 1 : 0;
             var p = Sprite(frame, S);
-            int dx = (int)Math.Round(x - area.Left - p.Cx);
-            int dy = (int)Math.Round(y - area.Top - p.Cy);
             // di notte la luce e' bassissima: il gufo va schiarito per restare visibile
             var l = w.Sky.Light;
             l = Light.From(Math.Max(l.R, 0.78f), Math.Max(l.G, 0.82f), Math.Max(l.B, 0.92f));
-            var r = Blit.Draw(s, p, dx, dy, 256, l);
-            if (!r.IsEmpty) drawn.Add(r);
+            if (state == 2)
+            {
+                // obliquo nella direzione del volo, con una leggera inclinazione (banca)
+                float c = (float)Math.Cos(flyAng), sn = (float)Math.Sin(flyAng);
+                float bank = 0.86f + 0.06f * (float)Math.Sin(t * 2.2f);
+                float e0 = c, e1 = sn, e2 = -sn * bank, e3 = c * bank;
+                float tx = x - area.Left, ty = y - area.Top;
+                float ex = tx - (e0 * p.Cx + e2 * p.Cy);
+                float ey = ty - (e1 * p.Cx + e3 * p.Cy);
+                var r = Blit.DrawAffine(s, p, new float[] { e0, e1, e2, e3, ex, ey }, 256, l, false);
+                if (!r.IsEmpty) drawn.Add(r);
+                return;
+            }
+            int dx = (int)Math.Round(x - area.Left - p.Cx);
+            int dy = (int)Math.Round(y - area.Top - p.Cy);
+            var rr = Blit.Draw(s, p, dx, dy, 256, l);
+            if (!rr.IsEmpty) drawn.Add(rr);
         }
 
         public override bool Quiet { get { return true; } }
