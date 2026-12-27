@@ -18,6 +18,7 @@ namespace Autumn
         float hootT, arriveT, spawnT = 20f, cool;
         bool tonight, wasNight;
         int chases;
+        bool leaving;           // in volo ma di uscita (fuori schermo)
         Rectangle mon;          // monitor dell'angolo attuale
         float minY;             // l'angolo non scende sopra questo (il gufo deve restare in schermo)
 
@@ -81,7 +82,13 @@ namespace Autumn
             bool night = Night(w);
             if (night && !wasNight) { tonight = w.Chance(0.9f); spawnT = w.Rand(5f, 35f); chases = 0; }
             wasNight = night;
-            if (!night) { state = 0; return; }
+            if (!night)
+            {
+                // pioggia/vento o arriva il giorno: se e' posato o in volo se ne va volando fuori schermo
+                if (state == 1) FlyOut(w, S);
+                else if (state == 2) leaving = true;
+                else if (state == 0) return;
+            }
             if (state == 0)
             {
                 if (!tonight) return;
@@ -102,7 +109,7 @@ namespace Autumn
             if (state == 1)
             {
                 t += dt; arriveT += dt;
-                if (host == null || (!host.IsGround && !w.Alive(host)) || host.IsTaskbar) { state = 0; spawnT = w.Rand(20, 60); return; }
+                if (host == null || (!host.IsGround && !w.Alive(host)) || host.IsTaskbar) { FlyOut(w, S); return; }
                 float hx = corner == 0 ? host.Left + 8 * S : host.Right - 8 * S;
                 if (mon.Width > 0) hx = Math.Max(mon.Left + 16 * S, Math.Min(mon.Right - 16 * S, hx));
                 float hy = Math.Max(host.Top, minY) - 1;
@@ -116,8 +123,7 @@ namespace Autumn
                     Rectangle toMon;
                     if (chases > 4 || !PickCorner(w, x, y, out toHost, out toCorner, out toX, out toY, out toMon))
                     {
-                        state = 0; spawnT = w.Rand(90, 240); tonight = false;
-                        if (w.Sound != null) w.Sound.Play("whoosh", 0.22f, Pan(w, x));
+                        FlyOut(w, S);
                         return;
                     }
                     fromX = x; fromY = y;
@@ -140,7 +146,7 @@ namespace Autumn
                 }
                 return;
             }
-            if (state == 2)
+            if (state == 2 || state == 3)
             {
                 flyT += dt; t += dt;
                 float u = Math.Min(1f, flyT / flyDur);
@@ -159,10 +165,32 @@ namespace Autumn
                 x = nx; y = ny;
                 if (u >= 1f)
                 {
+                    if (state == 3)
+                    {
+                        state = 0; leaving = false; tonight = false; spawnT = w.Rand(90, 240); cool = 0;
+                        return;
+                    }
+                    if (leaving || !night) { leaving = false; FlyOut(w, S); return; }
                     host = toHost; corner = toCorner; x = toX; y = toY; state = 1; arriveT = 0; hootT = w.Rand(5f, 16f);
                     if (w.Sound != null) w.Sound.Play("owl", 0.4f, Pan(w, x));
                 }
             }
+        }
+
+        // Parte dal punto in cui si trova e plana fuori dallo schermo (lato piu' vicino, in alto).
+        void FlyOut(World w, float S)
+        {
+            fromX = x; fromY = y;
+            float left = mon.Width > 0 ? mon.Left : w.Virt.Left;
+            float right = mon.Width > 0 ? mon.Right : w.Virt.Right;
+            bool toLeft = x < (left + right) * 0.5f;
+            toX = toLeft ? left - 180 * S : right + 180 * S;
+            toY = (mon.Width > 0 ? mon.Top : w.Virt.Top) - 90 * S - w.Rand(0f, 80f) * S;
+            float dist = (float)Math.Sqrt((toX - fromX) * (toX - fromX) + (toY - fromY) * (toY - fromY));
+            flyDur = Math.Max(0.8f, dist / (560 * S) + 0.4f);
+            flyAng = (float)Math.Atan2(toY - fromY, toX - fromX);
+            flyT = 0; t = 0; state = 3; leaving = true;
+            if (w.Sound != null) w.Sound.Play("whoosh", 0.28f, Pan(w, x));
         }
 
         // frames: 0 posato (occhi aperti), 1 posato (occhi chiusi), 2/3 planata (ali distese, leggera
@@ -315,13 +343,13 @@ namespace Autumn
             if (state == 0) return;
             float S = w.S;
             int frame;
-            if (state == 2) frame = 2 + (((int)(t * 1.6f)) & 1);
+            if (state >= 2) frame = 2 + (((int)(t * 1.6f)) & 1);
             else frame = ((int)(t * 0.35f) % 5 == 0) ? 1 : 0;
             var p = Sprite(frame, S);
             // di notte la luce e' bassissima: il gufo va schiarito per restare visibile
             var l = w.Sky.Light;
             l = Light.From(Math.Max(l.R, 0.78f), Math.Max(l.G, 0.82f), Math.Max(l.B, 0.92f));
-            if (state == 2)
+            if (state >= 2)
             {
                 // obliquo nella direzione del volo, con una leggera inclinazione (banca)
                 float c = (float)Math.Cos(flyAng), sn = (float)Math.Sin(flyAng);
