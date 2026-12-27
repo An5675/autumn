@@ -42,6 +42,12 @@ notification area.
 The exe isn't code-signed, so SmartScreen may say "Windows protected your PC". Click **More info**,
 then **Run anyway**.
 
+### One-click update
+
+Double-click **`aggiorna.bat`** in the repo folder: it downloads the latest `main` from this fork,
+copies `src\` over the local one and rebuilds `Autumn.exe` with `build.ps1` (uses `git pull` instead
+if the folder is a git clone).
+
 ### Build from source
 
 With the C# compiler that ships inside Windows, in the repo folder run:
