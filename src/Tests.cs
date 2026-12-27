@@ -360,6 +360,7 @@ namespace Autumn
         public static void AddSystems(World w)
         {
             w.Systems.Add(new NightSky());
+            w.Systems.Add(new Puddles());
             w.Systems.Add(new Clouds());
             w.Systems.Add(new Widgets());
             w.Systems.Add(new Acorns());

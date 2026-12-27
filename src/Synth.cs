@@ -44,6 +44,7 @@ namespace Autumn
                 case "tinkle": return Tinkle();
                 case "shimmer": return Shimmer();
                 case "whistle": return Whistle();
+                case "nightingale": return Nightingale();
             }
             return null;
         }
@@ -215,6 +216,38 @@ namespace Autumn
         }
 
         // A swelling rush of air.
+        // Usignolo: frasi di trilli rapidi e modulati, con pause fra una frase e l'altra.
+        float[] Nightingale()
+        {
+            var buf = Buf(3.2f);
+            float t = 0.06f;
+            int phrases = 3 + Ri(2);
+            for (int ph = 0; ph < phrases && t < 2.8f; ph++)
+            {
+                int notes = 4 + Ri(5);
+                for (int n = 0; n < notes && t < 3.0f; n++)
+                {
+                    float dur = R(0.06f, 0.15f);
+                    int off = (int)(t * Rate), len = (int)(dur * Rate);
+                    float f1 = R(2000, 4200), f2 = f1 * R(0.65f, 1.35f), amp = R(0.5f, 1f), wob = R(180, 420);
+                    double phase = 0;
+                    for (int i = 0; i < len && off + i < buf.Length; i++)
+                    {
+                        double u = i / (double)len;
+                        double f = f1 + (f2 - f1) * u + wob * Math.Sin(u * 34);
+                        phase += 2 * Math.PI * f / Rate;
+                        double env = Math.Sin(Math.PI * Math.Min(1, u * 1.12)) * Math.Pow(Math.Max(0, 1 - u), 0.35);
+                        buf[off + i] += (float)(Math.Sin(phase) * env * amp);
+                    }
+                    t += dur + R(0.015f, 0.05f);
+                }
+                t += R(0.15f, 0.4f);
+            }
+            Normalize(buf, 0.16f);
+            Fade(buf, 400);
+            return buf;
+        }
+
         float[] Whoosh(float g)
         {
             var buf = Buf(1.6f);

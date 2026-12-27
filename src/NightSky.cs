@@ -128,7 +128,7 @@ namespace Autumn
             {
                 if (!m.IntersectsWith(area)) continue;
                 float mx = m.Left + m.Width * (0.88f - 0.76f * (float)u);
-                float my = m.Top + m.Height * (0.62f - 0.50f * (float)alt);
+                float my = m.Top + m.Height * (0.46f - 0.40f * (float)alt);
                 if (mx < area.Left - 200 || mx > area.Right + 200) continue;
                 float radius = Math.Min(m.Width, m.Height) * 0.03f;
                 var sp = MoonSprite(phase, radius);

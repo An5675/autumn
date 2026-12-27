@@ -8,7 +8,8 @@ namespace Autumn
     // still long enough they gather around it; move and they scatter.
     class Fireflies : Sys
     {
-        class Fly { public float X, Y, Vx, Vy, P1, P2, P3, Period, Phase, On; public bool Double; }
+        class Fly { public float X, Y, Vx, Vy, P1, P2, P3, Period, Phase, On; public bool Double;
+                    public bool Going, Rest; public WinInfo Host; public float RelX, RestT, Tx, Ty; }
         readonly List<Fly> flies = new List<Fly>();
         Pixels halo, core;
         float gatheredT;
@@ -40,6 +41,55 @@ namespace Autumn
             for (int i = flies.Count - 1; i >= 0; i--)
             {
                 var f = flies[i];
+                if (f.Rest)
+                {
+                    // posata sul bordo di una finestra: resta ferma, continua a lampeggiare piano
+                    if (f.Host == null || (!f.Host.IsGround && !w.Alive(f.Host))) { f.Rest = false; f.Going = false; }
+                    else
+                    {
+                        f.X = f.Host.Left + f.RelX;
+                        f.Y = f.Host.Top - w.HeightAt(f.Host, f.X) - 2 * S;
+                        f.RestT -= dt;
+                        if (f.RestT <= 0) { f.Rest = false; f.Going = false; f.Vy = -10 * S; }
+                        f.Phase += dt / f.Period;
+                        float ph0 = f.Phase % 1f;
+                        f.On = Pulse(ph0, 0.12f);
+                        continue;
+                    }
+                }
+                if (f.Going && f.Host != null && w.Alive(f.Host))
+                {
+                    float gx = f.Tx - f.X, gy = f.Ty - f.Y, gd = (float)Math.Sqrt(gx * gx + gy * gy);
+                    if (gd < 4 * S)
+                    {
+                        f.Rest = true; f.Going = false; f.RelX = f.X - f.Host.Left; f.RestT = w.Rand(5, 16);
+                        f.X = f.Host.Left + f.RelX; f.Y = f.Host.Top - w.HeightAt(f.Host, f.X) - 2 * S;
+                        continue;
+                    }
+                    float kk = 1f - (float)Math.Exp(-dt * 2.4f);
+                    f.Vx += (gx / gd * 70 * S - f.Vx) * kk;
+                    f.Vy += (gy / gd * 70 * S - f.Vy) * kk;
+                    f.X += f.Vx * dt; f.Y += f.Vy * dt;
+                    f.Phase += dt / f.Period;
+                    float phg = f.Phase % 1f;
+                    f.On = Pulse(phg, 0.12f);
+                    continue;
+                }
+                if (!f.Going && !f.Rest && target > 0 && w.Chance(dt * 0.05f))
+                {
+                    // sceglie un bordo finestra dove posarsi
+                    var leds = w.LedgeList;
+                    for (int tries = 0; tries < 8 && leds.Count > 0; tries++)
+                    {
+                        var e = leds[w.Rng.Next(leds.Count)];
+                        if (e.Host == null || e.Host.IsGround) continue;
+                        if (e.X1 - e.X0 < 30 * S) continue;
+                        f.Host = e.Host; f.Tx = w.Rand(e.X0 + 8 * S, e.X1 - 8 * S);
+                        f.Ty = e.Y - w.HeightAt(e.Host, f.Tx) - 2 * S;
+                        f.Going = true;
+                        break;
+                    }
+                }
                 f.P1 += dt * 0.35f * f.P3; f.P2 += dt * 0.27f * f.P3;
                 float wx = (float)(Math.Sin(f.P1) + 0.5 * Math.Sin(f.P2 * 2.3 + 1)), wy = (float)(Math.Cos(f.P2) + 0.5 * Math.Sin(f.P1 * 1.7));
                 float tvx = wx * 38 * S + w.Wind * 0.15f, tvy = wy * 26 * S;

@@ -8,7 +8,7 @@ namespace Autumn
     // nights, a dawn chorus in spring and summer, the odd owl after dark in autumn and winter.
     class Soundscape : Sys
     {
-        float birdT = 5, owlT = 90;
+        float birdT = 5, owlT = 90, nightT = 18;
         public float Crickets;
 
         public override void Step(World w, float dt)
@@ -37,6 +37,17 @@ namespace Autumn
                 }
             }
 
+            // Usignolo: primavera, notti serene.
+            if (sky.Season == Season.Spring && sky.IsNight && sky.Darkness > 0.5f && dry && w.Weather.Storminess < 0.3f)
+            {
+                nightT -= dt;
+                if (nightT <= 0)
+                {
+                    nightT = w.Rand(22, 75);
+                    w.Sound.Play("nightingale", w.Rand(0.5f, 0.9f), w.Rand(-0.8f, 0.8f));
+                }
+            }
+
             // Owls in the long nights.
             if ((sky.Season == Season.Autumn || sky.Season == Season.Winter) && sky.IsNight && dry)
             {
@@ -54,6 +65,7 @@ namespace Autumn
         {
             if (name == "owl" && w.Sound != null) { w.Sound.Play("owl", 1, 0); return true; }
             if (name == "bird" && w.Sound != null) { w.Sound.Play("bird", 1, 0); return true; }
+            if (name == "nightingale" && w.Sound != null) { w.Sound.Play("nightingale", 1, 0); return true; }
             return false;
         }
     }

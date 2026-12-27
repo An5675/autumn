@@ -41,7 +41,13 @@ namespace Autumn
             {
                 if (win.IsGround || win.IsTaskbar) continue;
                 if (win.Right - win.Left < 120 * w.S || win.Bottom - win.Top < 90 * w.S) continue;
-                cands.Add(win);
+                // l'angolo in alto deve stare dentro lo schermo (il gufo ci sta sopra, alto ~48 px)
+                bool ok = false;
+                foreach (var m in w.Monitors)
+                {
+                    if (win.Left >= m.Left && win.Right <= m.Right && win.Top >= m.Top + 80 * w.S && win.Top < m.Bottom - 120 * w.S && win.Top > m.Top) { ok = true; break; }
+                }
+                if (ok) cands.Add(win);
             }
             for (int tries = 0; tries < 14 && cands.Count > 0; tries++)
             {
@@ -61,7 +67,7 @@ namespace Autumn
         {
             float S = w.S;
             bool night = Night(w);
-            if (night && !wasNight) { tonight = w.Chance(0.75f); spawnT = w.Rand(8f, 80f); chases = 0; }
+            if (night && !wasNight) { tonight = w.Chance(0.85f); spawnT = w.Rand(6f, 45f); chases = 0; }
             wasNight = night;
             if (!night) { state = 0; return; }
             if (state == 0)
@@ -246,7 +252,10 @@ namespace Autumn
             var p = Sprite(frame, S);
             int dx = (int)Math.Round(x - area.Left - p.Cx);
             int dy = (int)Math.Round(y - area.Top - p.Cy);
-            var r = Blit.Draw(s, p, dx, dy, 256, w.Sky.Light);
+            // di notte la luce e' bassissima: il gufo va schiarito per restare visibile
+            var l = w.Sky.Light;
+            l = Light.From(Math.Max(l.R, 0.78f), Math.Max(l.G, 0.82f), Math.Max(l.B, 0.92f));
+            var r = Blit.Draw(s, p, dx, dy, 256, l);
             if (!r.IsEmpty) drawn.Add(r);
         }
 
