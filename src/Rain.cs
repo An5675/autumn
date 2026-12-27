@@ -59,7 +59,7 @@ namespace Autumn
                 var d = drops[i];
                 d.Prev = d.Y;
                 d.Vx += (w.Wind * 1.15f * w.RainSlant - d.Vx) * Math.Min(1, dt * 3);
-                d.X += d.Vx * dt; d.Y += d.Vy * dt;
+                d.X += (d.Vx + w.CursorWindXAt(d.X, d.Y, 170) * 0.5f) * dt; d.Y += d.Vy * dt;
                 Ledge hit; float top;
                 if (w.HitLedge(d.X, d.Prev, d.Y, true, out hit, out top))
                 {

@@ -41,6 +41,8 @@ namespace Autumn
         public float Density = 1f;
         // Parametri avanzati (pannello): 1 = comportamento originale.
         public float WindScale = 1f, FallScale = 1f, RainIntensity = 1f, RainSlant = 1f, SnowAmount = 1f;
+        public float MouseWind = 1f;              // forza del vento creato muovendo il mouse (0 = spento)
+        public float CurWindX, CurWindY;          // vento del mouse (px/s), smorzato
         public int SnowStyle = 0;                 // 0 mista, 1 tondi, 2 cristalli, 3 solo grossi
         public bool Stopping;
         public double Idle;                       // seconds since the person last touched mouse or keyboard
@@ -151,12 +153,19 @@ namespace Autumn
 
         void UpdateCursor(float dt, bool valid, float cx, float cy)
         {
-            if (!valid) { HaveCursor = false; CurSpeed = 0; return; }
+            if (!valid) { HaveCursor = false; CurSpeed = 0; CurWindX = CurWindY = 0; return; }
             if (!HaveCursor) { HaveCursor = true; CurX = PrevCurX = cx; CurY = PrevCurY = cy; CurStill = 0; return; }
             PrevCurX = CurX; PrevCurY = CurY;
             CurX = cx; CurY = cy;
             CurVx = (cx - PrevCurX) / dt; CurVy = (cy - PrevCurY) / dt;
             CurSpeed = (float)Math.Sqrt(CurVx * CurVx + CurVy * CurVy);
+            // Vento del mouse: proporzionale alla velocita' del puntatore, smorzato in ~0.3 s.
+            float maxV = 2400 * S;
+            float twx = Math.Max(-maxV, Math.Min(maxV, CurVx)) * 0.55f * MouseWind;
+            float twy = Math.Max(-maxV, Math.Min(maxV, CurVy)) * 0.45f * MouseWind;
+            float wk = 1 - (float)Math.Exp(-dt * 14);
+            CurWindX += (twx - CurWindX) * wk;
+            CurWindY += (twy - CurWindY) * wk;
             if (Math.Abs(cx - PrevCurX) + Math.Abs(cy - PrevCurY) > 2) CurStill = 0;
             else CurStill += dt;
         }
@@ -187,6 +196,21 @@ namespace Autumn
             }
             return found;
         }
+
+        // Vento del mouse in un punto (px/s): 0 fuori dal raggio, pieno al centro, con caduta quadratica.
+        float CursorWindFactor(float x, float y, float radius)
+        {
+            if (!HaveCursor) return 0;
+            float r = radius * S;
+            float dx = x - CurX, dy = y - CurY;
+            if (dx > r || dx < -r || dy > r || dy < -r) return 0;
+            float d = (float)Math.Sqrt(dx * dx + dy * dy);
+            if (d >= r) return 0;
+            float f = 1 - d / r;
+            return f * f;
+        }
+
+        public float CursorWindXAt(float x, float y, float radius) { return CurWindX * CursorWindFactor(x, y, radius); }
 
         // Top of whatever is lying on a ledge at x: leaves and snow.
         public float HeightAt(WinInfo host, float x)

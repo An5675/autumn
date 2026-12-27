@@ -55,6 +55,7 @@ namespace Autumn
         {
             SpawnLeaves(dt);
             KickLeaves(dt);
+            CursorWindResting(dt);
             foreach (var leaf in Leaves)
             {
                 if (leaf.OnCursor) continue;
@@ -197,6 +198,18 @@ namespace Autumn
             float c = (float)Math.Cos(l.Phase);
             float sway = l.SwayAmp * c;
             float fallV = l.Fall * (0.45f + 1.1f * c * c) * FallScale;
+            // Vento del mouse vicino alla foglia in caduta.
+            float mwx = 0, mwy = 0;
+            if (HaveCursor)
+            {
+                float wr = 190 * S;
+                float wdx = l.X - CurX, wdy = l.Y - CurY;
+                if (wdx > -wr && wdx < wr && wdy > -wr && wdy < wr)
+                {
+                    float wd = (float)Math.Sqrt(wdx * wdx + wdy * wdy);
+                    if (wd < wr) { float wf = 1 - wd / wr; wf *= wf; mwx = CurWindX * wf; mwy = CurWindY * wf; }
+                }
+            }
             l.WindVx += (Wind - l.WindVx) * (1f - (float)Math.Exp(-dt * l.Resp));
             float decay = (float)Math.Exp(-dt * 1.5f);
             if (l.Iy < 0) l.Iy += 650f * S * dt;
@@ -205,8 +218,8 @@ namespace Autumn
             l.Angle += (l.Spin + (l.Tumbler ? 0 : l.TiltAmp * 6.2832f * l.Freq * c)) * dt;
             float kick = Math.Abs(l.Ix) + Math.Abs(l.Iy);
             l.Tumble += l.TumbleSpeed * dt * (1f + kick / (350f * S));
-            l.X += (sway + l.WindVx + l.Ix) * dt;
-            l.Y += (fallV + l.Iy) * dt;
+            l.X += (sway + l.WindVx + l.Ix + mwx) * dt;
+            l.Y += (fallV + l.Iy + mwy) * dt;
 
             float contact = l.Y + l.Look.Size * 0.26f;
             if (fallV + l.Iy > 0 && Time >= l.NoLandUntil)
@@ -414,6 +427,32 @@ namespace Autumn
         }
 
         // ---------------------------------------------------------------- kicks
+
+        // Il vento del mouse stacca le foglie posate che attraversa.
+        void CursorWindResting(float dt)
+        {
+            if (!HaveCursor) return;
+            float ws = (float)Math.Sqrt(CurWindX * CurWindX + CurWindY * CurWindY);
+            if (ws < 110 * S || MouseWind <= 0.001f) return;
+            float R = 175 * S;
+            foreach (var l in Leaves)
+            {
+                if (!l.Resting || l.OnCursor) continue;
+                float dx = l.X - CurX, dy = l.Y - CurY;
+                if (dx > R || dx < -R || dy > R || dy < -R) continue;
+                float d = (float)Math.Sqrt(dx * dx + dy * dy);
+                if (d >= R) continue;
+                float f = 1 - d / R; f *= f;
+                if (ws * f > 480 * S && Time - l.RestSince > 0.2f)
+                {
+                    KickEnergy += f * Math.Min(ws, 4000 * S) / (2000 * S);
+                    Journal.Count("kicked", 1);
+                    if (l.Golden) Journal.Discover(this, "golden");
+                    SyncRestPosition(l);
+                    Detach(l, Clamp(CurWindX * 0.75f * f, 1400 * S), Clamp(CurWindY * 0.5f * f - ws * 0.2f * f, 1400 * S), false);
+                }
+            }
+        }
 
         void KickLeaves(float dt)
         {

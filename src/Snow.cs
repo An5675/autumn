@@ -183,7 +183,7 @@ namespace Autumn
                     f.Vy += (f.Kind == 5 ? 900 : 520) * S * dt;
                     float drag = (float)Math.Exp(-dt * (f.Kind == 5 ? 0.6f : 2.2f));
                     f.Vx = f.Vx * drag + w.Wind * (1 - drag) * 0.5f;
-                    f.X += f.Vx * dt; f.Y += f.Vy * dt;
+                    f.X += (f.Vx + w.CursorWindXAt(f.X, f.Y, 190)) * dt; f.Y += f.Vy * dt;
                     f.Life -= dt * (f.Puff ? 0.9f : 0);
                     if (f.Kind == 5 && f.Vy > 0)
                     {
@@ -196,7 +196,7 @@ namespace Autumn
                     f.Phase += 6.283f * f.Freq * dt;
                     float resp = 1f - (float)Math.Exp(-dt * (f.Kind == 4 ? 0.9f : 1.6f));
                     f.Vx += (w.Wind * 0.95f - f.Vx) * resp;
-                    f.X += (f.Vx + f.Amp * (float)Math.Sin(f.Phase)) * dt;
+                    f.X += (f.Vx + f.Amp * (float)Math.Sin(f.Phase) + w.CursorWindXAt(f.X, f.Y, 190)) * dt;
                     f.Y += f.Fall * dt * w.FallScale;
                     f.Angle += f.Spin * dt;
                     Ledge hit; float top;

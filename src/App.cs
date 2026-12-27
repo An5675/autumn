@@ -304,6 +304,7 @@ namespace Autumn
             world.RainIntensity = GetFloat(x, "rainI", 1f, 0.2f, 2f);
             world.RainSlant = GetFloat(x, "rainS", 1f, 0f, 3f);
             world.SnowAmount = GetFloat(x, "snowA", 1f, 0.2f, 2.5f);
+            world.MouseWind = GetFloat(x, "mouseWind", 1f, 0f, 2.5f);
             if (x.TryGetValue("snowStyle", out v)) { int st; if (int.TryParse(v, out st)) world.SnowStyle = Math.Max(0, Math.Min(3, st)); }
             if (x.TryGetValue("fps30", out v)) Fps30 = v == "1" || v == "true";
             audio.VolMaster = GetFloat(x, "volMaster", 1f, 0f, 1.5f);
@@ -324,6 +325,7 @@ namespace Autumn
             x["rainI"] = world.RainIntensity.ToString("R", CultureInfo.InvariantCulture);
             x["rainS"] = world.RainSlant.ToString("R", CultureInfo.InvariantCulture);
             x["snowA"] = world.SnowAmount.ToString("R", CultureInfo.InvariantCulture);
+            x["mouseWind"] = world.MouseWind.ToString("R", CultureInfo.InvariantCulture);
             x["snowStyle"] = world.SnowStyle.ToString();
             x["fps30"] = Fps30 ? "1" : "0";
             x["volMaster"] = audio.VolMaster.ToString("R", CultureInfo.InvariantCulture);
