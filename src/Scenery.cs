@@ -337,7 +337,6 @@ namespace Autumn
         readonly Dictionary<string, Pixels> cache = new Dictionary<string, Pixels>();
         int state;                 // 0 fermo, 1 verso la ghianda, 2 traffica, 3 porta via
         float x, y, vx, t, timer, cool = 4f, logT, chaseT;
-        float hopT = -1f, hopH;    // salto in corso (0..1) e altezza
         int dir;
         WinInfo host;
         Acorns.Acorn target;
@@ -366,7 +365,7 @@ namespace Autumn
                 host = a.Host; target = a; dir = w.Chance(0.5f) ? 1 : -1;
                 x = dir > 0 ? Math.Max(host.Left, m.Left) - 30 * S : Math.Min(host.Right, m.Right) + 30 * S;
                 y = host.Top - w.HeightAt(host, x) - 1;
-                vx = dir * 140 * S; hopT = -1f; state = 1; chaseT = 0; t = 0;
+                vx = dir * 140 * S; state = 1; chaseT = 0; t = 0;
                 w.Journal.Count("squirrels", 1);
                 return;
             }
@@ -378,14 +377,14 @@ namespace Autumn
                 if (target == null || acorns.List.IndexOf(target) < 0) { state = 0; cool = 15f; return; }
                 if (target.Resting && target.Host != host) { state = 0; cool = 10f; return; }   // spostata altrove
                 float tx = target.X;
-                dir = tx >= x ? 1 : -1;
+                if (Math.Abs(tx - x) > 5 * S) dir = tx >= x ? 1 : -1;
                 float want = dir * maxSpeed * (Math.Abs(tx - x) < 60 * S ? 0.45f : 1f);
                 vx += (want - vx) * Math.Min(1f, dt * 7f);
                 x += vx * dt;
-                Hop(w, dt, 13 * S);
                 if (Math.Abs(x - tx) < 14 * S && target.Resting)
                 {
-                    state = 2; timer = w.Rand(2.6f, 5.5f); t = 0; vx = 0; hopT = -1f;
+                    state = 2; timer = w.Rand(2.6f, 5.5f); t = 0; vx = 0;
+                    dir = tx >= x ? 1 : -1;      // resta girato verso la ghianda, senza rigirarsi
                     if (w.Sound != null) w.Sound.Play("crunch", 0.2f, Pan(w, x));
                 }
                 else if (chaseT > 16f) { state = 0; cool = 12f; return; }
@@ -396,8 +395,7 @@ namespace Autumn
                 if (target == null || acorns.List.IndexOf(target) < 0) { state = 0; cool = 20f; return; }
                 if (!target.Resting) { state = 1; chaseT = 0; return; }
                 if (target.Host != host) { state = 0; cool = 10f; return; }
-                dir = target.X >= x ? 1 : -1;
-                float want = target.X + dir * 7 * S;
+                float want = target.X - dir * 9 * S;      // fermo di fianco, girato verso la ghianda
                 vx += ((want - x) * 6f - vx) * Math.Min(1f, dt * 8f);
                 x += vx * dt;
                 target.Angle = (float)Math.Sin(t * 5.5f) * 0.4f;         // la rigira tra le zampe
@@ -417,22 +415,11 @@ namespace Autumn
                 float want = dir * maxSpeed * 1.15f;
                 vx += (want - vx) * Math.Min(1f, dt * 5f);
                 x += vx * dt;
-                Hop(w, dt, 15 * S);
                 float edge = dir > 0 ? host.Right + 60 * S : host.Left - 60 * S;
-                if ((dir > 0 && x > edge) || (dir < 0 && x < edge)) { state = 0; target = null; cool = w.Rand(18, 50); hopT = -1f; }
-                else if (t > 22f) { state = 0; target = null; cool = 15f; hopT = -1f; }
+                if ((dir > 0 && x > edge) || (dir < 0 && x < edge)) { state = 0; target = null; cool = w.Rand(18, 50); }
+                else if (t > 22f) { state = 0; target = null; cool = 15f; }
             }
-            float hop = 0;
-            if (hopT >= 0) hop = (float)Math.Sin(Math.PI * hopT) * hopH;
-            y = host.Top - w.HeightAt(host, x) - 1 - hop;
-        }
-
-        // Salti: piccoli balzi in avanti, uno dopo l'altro, a terra ogni ~0.3 s.
-        void Hop(World w, float dt, float h)
-        {
-            if (hopT < 0) { hopT = 0; hopH = h * w.Rand(0.85f, 1.15f); }
-            hopT += dt / 0.3f;
-            if (hopT >= 1f) { hopT = -0.001f - 0.05f; }   // pausa breve a terra prima del salto dopo
+            y = host.Top - w.HeightAt(host, x) - 1;
         }
 
         // frames: 0..3 corsa (4 fasi), 4..5 seduto che traffica (2 fasi), 6..7 corsa con ghianda in bocca
@@ -578,7 +565,7 @@ namespace Autumn
         public override void Paint(Surface s, World w, Rectangle area, List<Rectangle> drawn)
         {
             if (state == 0) return;
-            float size = 34 * w.S;
+            float size = 23 * w.S;
             int frame;
             if (state == 2) frame = ((int)(t * 2.2f) % 2) == 0 ? 4 : 5;
             else if (state == 3) frame = 6 + ((int)(t * 11) % 2);
