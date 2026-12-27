@@ -35,7 +35,7 @@ namespace Autumn
     // ne arrivano altre o le eccedenti scivolano via.
     class Clouds : Sys
     {
-        class Cloud { public float X, Y, Speed; public int Variant, Mon; public bool Leaving; }
+        class Cloud { public float X, Y, Speed, Alpha; public int Variant, Mon; public bool Leaving; }
         readonly List<Cloud> clouds = new List<Cloud>();
         readonly Dictionary<string, Pixels> cache = new Dictionary<string, Pixels>();
         int lastMonCount = -1;
@@ -95,7 +95,7 @@ namespace Autumn
                 bool fromLeft = w.Wind >= 0;
                 var cl = new Cloud
                 {
-                    Variant = v, Mon = mi, Speed = w.Rand(0.6f, 1.25f),
+                    Variant = v, Mon = mi, Speed = w.Rand(0.6f, 1.25f), Alpha = 0f,
                     Y = m.Top + w.Rand(0.02f, 0.2f) * m.Height,
                     X = fromLeft ? m.Left - sp.W * 0.55f : m.Right + sp.W * 0.55f
                 };
@@ -111,6 +111,7 @@ namespace Autumn
                 if (Math.Abs(vx) < 2 * w.S) vx = 2 * w.S;
                 if (c.Leaving) vx += Math.Sign(vx) * 55 * w.S;
                 c.X += vx * dt;
+                if (c.Alpha < 1f) c.Alpha = Math.Min(1f, c.Alpha + dt / 3f);   // entra sfumando
                 float half = sp.W * 0.55f;
                 if (c.Leaving)
                 {
@@ -183,7 +184,9 @@ namespace Autumn
                 var sp = Sprite(c.Variant);
                 int dx = (int)Math.Round(c.X - area.Left - sp.Cx);
                 int dy = (int)Math.Round(c.Y - area.Top - sp.Cy);
-                var r = Blit.DrawClippedSpan(s, sp, dx, dy, a, l, hidden);
+                uint ca = (uint)(a * c.Alpha);
+                if (ca == 0) continue;
+                var r = Blit.DrawClippedSpan(s, sp, dx, dy, ca, l, hidden);
                 if (!r.IsEmpty) drawn.Add(r);
             }
         }

@@ -17,9 +17,10 @@ namespace Autumn
         readonly List<Overlay> overlays = new List<Overlay>();
         readonly HashSet<IntPtr> own = new HashSet<IntPtr>();
         readonly Painter painter = new Painter();
+        float scale;
         readonly Stopwatch clock = Stopwatch.StartNew();
         readonly DesktopWindows desk;
-        readonly World world;
+        World world;
         readonly Audio audio;
         readonly NotifyIcon tray;
         readonly Control ui;
@@ -52,20 +53,13 @@ namespace Autumn
         {
             ui = new Control();
             ui.CreateControl();
-            float scale = PrimaryScale();
+            scale = PrimaryScale();
             BuildOverlays();
             desk = new DesktopWindows(own);
-            world = new World(desk, scale, Environment.TickCount);
-            world.FirstTargetHandle = foreground;
-            Setup.AddSystems(world);
             audio = new Audio();
-            world.Sound = audio;
             Audio.Log = delegate(string s) { Log(s); };
-
-            world.Journal.Path = Path.Combine(dataDir, "almanac.txt");
-            world.Journal.Load();
+            world = NewWorld(foreground);
             LoadSettings();
-            world.Journal.Announce += (title, body) => ui.BeginInvoke((Action)delegate { if (tray != null) tray.ShowBalloonTip(8000, title, body, ToolTipIcon.None); });
             if (world.Journal.Stat("runs") == 0) world.Journal.Log(DateTime.Now, Loc.T("Autumn arrived on this desktop."));
             world.Journal.Count("runs", 1);
 
@@ -371,11 +365,32 @@ namespace Autumn
             catch (Exception ex) { Log("autostart error: " + ex.Message); }
         }
 
+        World NewWorld(IntPtr foreground)
+        {
+            var w = new World(desk, scale, Environment.TickCount);
+            w.FirstTargetHandle = foreground;
+            Setup.AddSystems(w);
+            w.Sound = audio;
+            w.Journal.Path = Path.Combine(dataDir, "almanac.txt");
+            w.Journal.Load();
+            w.Journal.Announce += (title, body) => ui.BeginInvoke((Action)delegate { if (tray != null) tray.ShowBalloonTip(8000, title, body, ToolTipIcon.None); });
+            return w;
+        }
+
         void ToggleStop()
         {
             if (stopping) return;
             stopped = !stopped;
             if (stopped) SaveState();
+        }
+
+        // Stop: toglie tutto dalla schermo e azzera la scena; al riavvio si riparte puliti.
+        void ResetScene()
+        {
+            if (almanac != null && !almanac.IsDisposed) almanac.Close();
+            var old = world;
+            world = NewWorld(old.FirstTargetHandle);
+            LoadSettings();
         }
 
         void SetLanguage(string lang)
@@ -464,6 +479,7 @@ namespace Autumn
                         stopApplied = true;
                         audio.Idle = true;
                         foreach (var o in overlays) { o.Frame(world, painter, true); o.HideOverlay(); }
+                        ResetScene();
                     }
                     return;
                 }
