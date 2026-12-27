@@ -270,7 +270,6 @@ namespace Autumn
                 {
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     var rng = new Random(41 + variant * 173);
-                    float tx = baseX, ty = H;
                     // tronco: spezzoni sovrapposti, largo alla base e più sottile in cima, leggermente inclinato
                     float topBend = (float)(rng.NextDouble() - 0.35) * W * 0.05f;
                     int segs = 26;
