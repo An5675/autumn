@@ -26,7 +26,8 @@ namespace Autumn
         public int DispOverride, FeedOverride;
 
         public bool DispSeason(World w) { return w.Sky.Season == Season.Autumn; }
-        public bool FeedSeason(World w) { return w.Sky.Season == Season.Spring || w.Sky.Season == Season.Summer; }
+        // gli uccelli mangiano in primavera, estate e autunno (d'inverno la mangiatoia non e' attiva)
+        public bool FeedSeason(World w) { return w.Sky.Season != Season.Winter; }
         public bool DispenserOn(World w) { return !w.Stopping && DispOverride != 2 && (DispOverride == 1 || DispSeason(w)); }
         public bool FeederOn(World w) { return !w.Stopping && FeedOverride != 2 && (FeedOverride == 1 || FeedSeason(w)); }
         public bool FeederActive(World w) { return FeederOn(w) && FeedSeason(w); }
