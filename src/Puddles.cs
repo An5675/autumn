@@ -7,18 +7,16 @@ using System.Globalization;
 namespace Autumn
 {
     // Pozzanghere dopo la pioggia sui bordi delle finestre, sulla taskbar e a terra:
-    // si formano mentre piove, si asciugano col sole (piu' in fretta se fa caldo o c'e' vento),
-    // colano gocce dal bordo e si increspano quando ci passi sopra col mouse.
+    // si formano mentre piove, si asciugano col sole (piu' in fretta se fa caldo o c'e' vento)
+    // e si increspano (disperdendosi) quando ci passi sopra col mouse.
     class Puddles : Sys
     {
         class Puddle
         {
-            public WinInfo Host; public float RelX, Width, Wet, DripT, RippleT, SpanX0, SpanX1;
+            public WinInfo Host; public float RelX, Width, Wet, RippleT, SpanX0, SpanX1;
         }
-        class Drop { public float X, Y, Prev, Vy, Vx; }
         class Ripple { public float X, Y, R, Max, Life, Life0; }
         readonly List<Puddle> puddles = new List<Puddle>();
-        readonly List<Drop> drops = new List<Drop>();
         readonly List<Ripple> ripples = new List<Ripple>();
         readonly Dictionary<string, Pixels> cache = new Dictionary<string, Pixels>();
 
@@ -79,7 +77,7 @@ namespace Autumn
                         {
                             Host = e.Host,
                             RelX = w.Rand(e.X0 + 6 * S, Math.Max(e.X0 + 7 * S, e.X1 - 6 * S - width)) - e.Host.Left,
-                            Width = width, Wet = 0f, DripT = w.Rand(0.4f, 2f), RippleT = 0f
+                            Width = width, Wet = 0f, RippleT = 0f
                         });
                         break;
                     }
@@ -131,30 +129,6 @@ namespace Autumn
                         if (w.Sound != null && w.Chance(0.4f)) w.Sound.Play("plop", 0.07f, PanOf(w, w.CurX));
                     }
                 }
-                // gocce che colano dal bordo
-                p.DripT -= dt;
-                if (!raining && p.Wet > 0.15f && p.DripT <= 0)
-                {
-                    p.DripT = w.Rand(0.7f, 2.8f);
-                    Drip(w, p, px);
-                }
-            }
-            // gocce
-            for (int i = drops.Count - 1; i >= 0; i--)
-            {
-                var d = drops[i];
-                d.Prev = d.Y;
-                d.Vy += 900 * S * dt;
-                d.X += d.Vx * dt;
-                d.Y += d.Vy * dt;
-                Ledge hit; float top;
-                if (d.Vy > 0 && w.HitLedge(d.X, d.Prev, d.Y, true, out hit, out top))
-                {
-                    AddRipple(w, d.X, top, 9 * S);
-                    drops.RemoveAt(i);
-                    if (w.Sound != null && w.Chance(0.25f)) w.Sound.Play("plop", 0.06f, PanOf(w, d.X));
-                }
-                else if (d.Y > w.Virt.Bottom + 30 * S) drops.RemoveAt(i);
             }
             // increspature
             for (int i = ripples.Count - 1; i >= 0; i--)
@@ -170,14 +144,6 @@ namespace Autumn
         {
             if (ripples.Count > 40) return;
             ripples.Add(new Ripple { X = x, Y = y, R = 3 * w.S, Max = maxR, Life = 0.85f, Life0 = 0.85f });
-        }
-
-        void Drip(World w, Puddle p, float px)
-        {
-            if (drops.Count > 45) return;
-            float x = px + w.Rand(0.3f, 0.7f) * p.Width;
-            float y = p.Host.Top + 0.5f * w.S;
-            drops.Add(new Drop { X = x, Y = y, Prev = y, Vy = 0, Vx = w.Rand(-4, 4) * w.S });
         }
 
         Pixels PuddleSprite(int wp, int hp)
@@ -216,35 +182,6 @@ namespace Autumn
             return p;
         }
 
-        Pixels DropletSprite(float S)
-        {
-            Pixels p;
-            if (cache.TryGetValue("drop", out p)) return p;
-            int w = Math.Max(3, (int)Math.Round(3.2f * S)), h = Math.Max(5, (int)Math.Round(8.5f * S));
-            using (var b = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
-            {
-                using (var g = Graphics.FromImage(b))
-                {
-                    g.Clear(Color.Transparent);
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    // goccia a lacrima: punta in alto, pancia in basso
-                    using (var path = new GraphicsPath())
-                    {
-                        path.AddBezier(w * 0.5f, 0, w * 0.95f, h * 0.62f, w * 0.92f, h, w * 0.5f, h);
-                        path.AddBezier(w * 0.5f, h, w * 0.08f, h, w * 0.05f, h * 0.62f, w * 0.5f, 0);
-                        path.CloseFigure();
-                        using (var br = new LinearGradientBrush(new PointF(0, 0), new PointF(0, h), Color.FromArgb(235, 190, 214, 248), Color.FromArgb(250, 240, 248, 255)))
-                            g.FillPath(br, path);
-                    }
-                    using (var br = new SolidBrush(Color.FromArgb(230, 255, 255, 255)))
-                        g.FillEllipse(br, w * 0.28f, h * 0.55f, w * 0.22f, h * 0.2f);
-                }
-                p = Pixels.From(b, w * 0.5f, h);
-            }
-            cache["drop"] = p;
-            return p;
-        }
-
         Pixels RingSprite()
         {
             Pixels p;
@@ -267,7 +204,7 @@ namespace Autumn
 
         public override void Paint(Surface s, World w, Rectangle area, List<Rectangle> drawn)
         {
-            if (puddles.Count == 0 && drops.Count == 0 && ripples.Count == 0) return;
+            if (puddles.Count == 0 && ripples.Count == 0) return;
             float S = w.S;
             var hidden = Scenery.Occluders(w, area);
             foreach (var p in puddles)
@@ -306,17 +243,8 @@ namespace Autumn
                     if (!r.IsEmpty) drawn.Add(r);
                 }
             }
-            if (drops.Count > 0)
-            {
-                var drop = DropletSprite(S);
-                foreach (var d in drops)
-                {
-                    int dx = (int)Math.Round(d.X - area.Left - drop.Cx), dy = (int)Math.Round(d.Y - area.Top - drop.Cy);
-                    Blit.Draw(s, drop, dx, dy, 255, Light.Full);
-                }
-            }
         }
 
-        public override bool Quiet { get { return puddles.Count == 0 && drops.Count == 0 && ripples.Count == 0; } }
+        public override bool Quiet { get { return puddles.Count == 0 && ripples.Count == 0; } }
     }
 }
